@@ -68,5 +68,12 @@ const leaveBody = z.object({
   leaveType: z.enum(['full-day', 'half-day', 'custom']),
   customHours: z.number().min(0.5).max(24).optional(),
 });
+const approvalBody = z.object({
+  decision: z.enum(['approved', 'rejected']).optional(),
+  comment: z.string().trim().max(2000).optional(),
+});
+const durationApprovalBody = approvalBody.extend({
+  approvedEstimateMinutes: z.number().int().min(1).max(1000000).optional(),
+});
 
-module.exports = { projectParams, taskParams, versionParams, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody };
+module.exports = { projectParams, taskParams, versionParams, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody, approvalBody, durationApprovalBody };

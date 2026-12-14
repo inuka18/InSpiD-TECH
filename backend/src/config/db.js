@@ -5,9 +5,10 @@ const { ScheduleTask } = require('../modules/schedule/models/ScheduleTask');
 const { ScheduleSettings } = require('../modules/schedule/models/ScheduleSettings');
 const { ScheduleVersion } = require('../modules/schedule/models/ScheduleVersion');
 const { ScheduleLeave } = require('../modules/schedule/models/ScheduleLeave');
+const { ScheduleApprovalHistory } = require('../modules/schedule/models/ScheduleApprovalHistory');
 const { Project } = require('../modules/projects/model');
 
-const SCHEDULE_MODELS = [ScheduleTask, ScheduleSettings, ScheduleVersion, ScheduleLeave];
+const SCHEDULE_MODELS = [ScheduleTask, ScheduleSettings, ScheduleVersion, ScheduleLeave, ScheduleApprovalHistory];
 
 // Strip any user:password@ from text before it can reach a log.
 const redact = (s) => String(s).replace(/(mongodb(?:\+srv)?:\/\/)[^@\s/]+@/gi, '$1<redacted>@');
