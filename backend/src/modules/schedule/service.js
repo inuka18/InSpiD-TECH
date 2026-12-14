@@ -6,6 +6,7 @@ const { ScheduleTask } = require('./models/ScheduleTask');
 const { ScheduleSettings } = require('./models/ScheduleSettings');
 const { ScheduleVersion } = require('./models/ScheduleVersion');
 const { ScheduleLeave } = require('./models/ScheduleLeave');
+const { ScheduleApprovalHistory } = require('./models/ScheduleApprovalHistory');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_SETTINGS = { workdays: [1, 2, 3, 4, 5], hoursPerDay: 8, startHour: 9, sprintDays: 10, firstSprintNumber: 1 };
@@ -435,4 +436,146 @@ async function listLeaves(projectId) {
   }));
 }
 
-module.exports = { getSchedule, listTasks, createTask, importTasks, updateTask, deleteTask, getSettings, updateSettings, previewPlan, applyPlan, previewLeave, applyLeave, listLeaves, listVersions, saveVersion, getVersion };
+function ensurePm(actor) {
+  if (actor?.role !== 'PM') throw new AppError(403, 'FORBIDDEN', 'Only the project manager can approve schedule work');
+}
+
+function approvalDecision(body = {}) {
+  const decision = body.decision ?? 'approved';
+  if (!['approved', 'rejected'].includes(decision)) throw new AppError(400, 'INVALID_DECISION', 'Decision must be approved or rejected');
+  return decision;
+}
+
+function taskApprovalSnapshot(task) {
+  return {
+    requirementId: task.requirementId,
+    requirementRevisionId: task.requirementRevisionId,
+    taskRevisionId: task.taskRevisionId,
+    phaseId: task.phaseId,
+    phaseName: task.phaseName,
+    name: task.name,
+    description: task.description,
+    role: task.role,
+    dependencies: task.dependencies,
+  };
+}
+
+function sameTaskSnapshot(previous, current) {
+  if (!previous) return false;
+  const fields = ['requirementId', 'requirementRevisionId', 'taskRevisionId', 'phaseId', 'phaseName', 'name', 'description', 'role'];
+  return fields.every((field) => (previous[field] ?? null) === (current[field] ?? null))
+    && JSON.stringify(previous.dependencies ?? []) === JSON.stringify(current.dependencies ?? []);
+}
+
+async function approveTask(projectId, taskId, body, actor) {
+  ensurePm(actor);
+  const task = await ScheduleTask.findOne({ projectId, taskId });
+  if (!task) throw new AppError(404, 'NOT_FOUND', `Task ${taskId} not found`);
+  const decision = approvalDecision(body);
+  const record = await ScheduleApprovalHistory.create({
+    projectId, taskId, approvalType: 'task', decision,
+    requirementRevisionId: task.requirementRevisionId,
+    taskRevisionId: task.taskRevisionId,
+    originalMlEstimateMinutes: task.originalMlEstimateMinutes,
+    pmAdjustedEstimateMinutes: task.pmAdjustedEstimateMinutes,
+    approvedEstimateMinutes: task.approvedEstimateMinutes,
+    taskSnapshot: taskApprovalSnapshot(task),
+    comment: body.comment ?? '', reviewedBy: actor.id,
+  });
+  task.approvalStatus = decision;
+  await task.save();
+  return { projectId, taskId, approvalStatus: task.approvalStatus, historyId: String(record._id), reviewedAt: record.createdAt };
+}
+
+async function approveDuration(projectId, taskId, body, actor) {
+  ensurePm(actor);
+  const task = await ScheduleTask.findOne({ projectId, taskId });
+  if (!task) throw new AppError(404, 'NOT_FOUND', `Task ${taskId} not found`);
+  const decision = approvalDecision(body);
+  const approvedEstimateMinutes = body.approvedEstimateMinutes
+    ?? task.pmAdjustedEstimateMinutes ?? task.originalMlEstimateMinutes ?? task.estimateMinutes;
+  if (decision === 'approved' && (!Number.isInteger(approvedEstimateMinutes) || approvedEstimateMinutes < 1)) {
+    throw new AppError(400, 'INVALID_ESTIMATE', 'Approved estimate must be a positive whole number of minutes');
+  }
+  const record = await ScheduleApprovalHistory.create({
+    projectId, taskId, approvalType: 'duration', decision,
+    requirementRevisionId: task.requirementRevisionId,
+    taskRevisionId: task.taskRevisionId,
+    originalMlEstimateMinutes: task.originalMlEstimateMinutes,
+    pmAdjustedEstimateMinutes: task.pmAdjustedEstimateMinutes,
+    approvedEstimateMinutes: decision === 'approved' ? approvedEstimateMinutes : null,
+    comment: body.comment ?? '', reviewedBy: actor.id,
+  });
+  task.durationApprovalStatus = decision;
+  task.approvedEstimateMinutes = decision === 'approved' ? approvedEstimateMinutes : null;
+  await task.save();
+  return { projectId, taskId, durationApprovalStatus: task.durationApprovalStatus, approvedEstimateMinutes: task.approvedEstimateMinutes, historyId: String(record._id), reviewedAt: record.createdAt };
+}
+
+async function detectStaleApprovals(projectId) {
+  const [tasks, history] = await Promise.all([
+    getTasks(projectId),
+    ScheduleApprovalHistory.find({ projectId, approvalType: { $in: ['task', 'duration', 'project'] } }).sort({ createdAt: -1 }).lean(),
+  ]);
+  const latest = new Map();
+  for (const entry of history) {
+    const key = entry.approvalType === 'project' ? 'project' : `${entry.taskId}:${entry.approvalType}`;
+    if (!latest.has(key)) latest.set(key, entry);
+  }
+  const staleTasks = [];
+  const staleDurations = [];
+  for (const task of tasks) {
+    const taskApproval = latest.get(`${task.taskId}:task`);
+    const durationApproval = latest.get(`${task.taskId}:duration`);
+    const taskStale = taskApproval?.decision === 'approved' && !sameTaskSnapshot(taskApproval.taskSnapshot, taskApprovalSnapshot(task));
+    const durationStale = durationApproval?.decision === 'approved' && (
+      (durationApproval.requirementRevisionId ?? null) !== (task.requirementRevisionId ?? null)
+      || (durationApproval.taskRevisionId ?? null) !== (task.taskRevisionId ?? null)
+      || (durationApproval.originalMlEstimateMinutes ?? null) !== (task.originalMlEstimateMinutes ?? null)
+      || (durationApproval.pmAdjustedEstimateMinutes ?? null) !== (task.pmAdjustedEstimateMinutes ?? null)
+      || (durationApproval.approvedEstimateMinutes ?? null) !== (task.approvedEstimateMinutes ?? null)
+    );
+    if (taskStale) staleTasks.push(task.taskId);
+    if (durationStale) staleDurations.push(task.taskId);
+    if ((taskStale && task.approvalStatus !== 'stale') || (durationStale && task.durationApprovalStatus !== 'stale')) {
+      const fields = {};
+      if (taskStale) fields.approvalStatus = 'stale';
+      if (durationStale) fields.durationApprovalStatus = 'stale';
+      await ScheduleTask.updateOne({ projectId, taskId: task.taskId }, { $set: fields });
+    }
+  }
+  const projectApproval = latest.get('project');
+  const currentProjectSnapshot = tasks.map((task) => ({
+    taskId: task.taskId,
+    requirementRevisionId: task.requirementRevisionId ?? null,
+    taskRevisionId: task.taskRevisionId ?? null,
+    approvedEstimateMinutes: task.approvedEstimateMinutes ?? null,
+  })).sort((a, b) => a.taskId.localeCompare(b.taskId));
+  const projectApprovalStale = projectApproval?.decision === 'approved'
+    && JSON.stringify(projectApproval.taskSnapshot ?? []) !== JSON.stringify(currentProjectSnapshot);
+  return { projectId, staleTaskIds: staleTasks, staleDurationTaskIds: staleDurations, projectApprovalStale };
+}
+
+async function approveProject(projectId, body, actor) {
+  ensurePm(actor);
+  const decision = approvalDecision(body);
+  const tasks = await getTasks(projectId);
+  if (decision === 'approved') {
+    const stale = await detectStaleApprovals(projectId);
+    const notReady = tasks.filter((task) => {
+      const current = stale.staleTaskIds.includes(task.taskId) || stale.staleDurationTaskIds.includes(task.taskId);
+      return current || task.approvalStatus !== 'approved' || task.durationApprovalStatus !== 'approved' || !task.approvedEstimateMinutes;
+    }).map((task) => task.taskId);
+    if (notReady.length) throw new AppError(409, 'TASKS_NOT_APPROVED', 'Every task and duration must have a current approval before project approval', { taskIds: notReady });
+  }
+  const taskSnapshot = tasks.map((task) => ({
+    taskId: task.taskId,
+    requirementRevisionId: task.requirementRevisionId ?? null,
+    taskRevisionId: task.taskRevisionId ?? null,
+    approvedEstimateMinutes: task.approvedEstimateMinutes ?? null,
+  })).sort((a, b) => a.taskId.localeCompare(b.taskId));
+  const record = await ScheduleApprovalHistory.create({ projectId, approvalType: 'project', decision, taskSnapshot, comment: body.comment ?? '', reviewedBy: actor.id });
+  return { projectId, approvalStatus: decision, taskCount: tasks.length, historyId: String(record._id), reviewedAt: record.createdAt };
+}
+
+module.exports = { getSchedule, listTasks, createTask, importTasks, updateTask, deleteTask, getSettings, updateSettings, previewPlan, applyPlan, previewLeave, applyLeave, listLeaves, listVersions, saveVersion, getVersion, approveTask, approveDuration, detectStaleApprovals, approveProject };
