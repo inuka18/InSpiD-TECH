@@ -34,7 +34,7 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
     [phases, draftSettings, projectStart, firstSprintNumber]
   );
 
-  const apply = () => {
+  const apply = async () => {
     const next = { ...settings, workdays: draftDays, hoursPerDay: Number(draftHours), sprintDays: Number(sprintDays) };
     if (draftDays.length === 0 || !Number(draftHours) || Number(draftHours) < 1 || Number(draftHours) > 24 || !Number(sprintDays) || Number(sprintDays) < 1 || Number(sprintDays) > 60) return;
     const settingsChanged = Number(draftHours) !== settings.hoursPerDay || draftDays.length !== settings.workdays.length || !draftDays.every((day) => settings.workdays.includes(day)) || Number(sprintDays) !== settings.sprintDays;
@@ -48,7 +48,10 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
         setSettings(settings);
       });
     }
-    setSettings(next);
+    const saved = await setSettings(next);
+
+    if (!saved) return;
+
     onClose();
   };
 

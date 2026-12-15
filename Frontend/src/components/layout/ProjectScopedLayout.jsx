@@ -51,8 +51,8 @@ export function ProjectScopedLayout() {
         <span className="text-sm font-semibold text-foreground">{project.name}</span>
       </div>
 
-      <ScheduleHistoryProvider>
-        <WorkCalendarProvider>
+      <ScheduleHistoryProvider projectId={project.id}>
+        <WorkCalendarProvider projectId={project.id}>
           <Outlet context={{ project }} />
         </WorkCalendarProvider>
       </ScheduleHistoryProvider>
