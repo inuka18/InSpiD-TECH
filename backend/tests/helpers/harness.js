@@ -26,7 +26,26 @@ async function start() {
   const { Requirement } = require('../../src/modules/requirements/model');
   const { User } = require('../../src/modules/auth/model');
   const net = require('../../src/modules/network/model');
-  await Promise.all([Project, Requirement, User, require('../../src/modules/ledger/model').LedgerEntry, net.Baseline, net.SignalEvidence, net.NetworkState].map((m) => m.init()));
+  const { ScheduleTask } = require('../../src/modules/schedule/models/ScheduleTask');
+  const { ScheduleSettings } = require('../../src/modules/schedule/models/ScheduleSettings');
+  const { ScheduleVersion } = require('../../src/modules/schedule/models/ScheduleVersion');
+  const { ScheduleLeave } = require('../../src/modules/schedule/models/ScheduleLeave');
+  const { ScheduleApprovalHistory } = require('../../src/modules/schedule/models/ScheduleApprovalHistory');
+
+  await Promise.all([
+    Project,
+    Requirement,
+    User,
+    require('../../src/modules/ledger/model').LedgerEntry,
+    net.Baseline,
+    net.SignalEvidence,
+    net.NetworkState,
+    ScheduleTask,
+    ScheduleSettings,
+    ScheduleVersion,
+    ScheduleLeave,
+    ScheduleApprovalHistory,
+  ].map((m) => m.init()));
 
   const server = await new Promise((resolve) => { const s = http.createServer(app).listen(0, () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;
@@ -146,7 +165,24 @@ async function start() {
     aiClient.classify = original.classify;
     aiClient.match = original.match;
     aiClient.embed = original.embed;
-    const models = ['Signal', 'Feedback', 'Requirement', 'StatusHistory', 'LedgerEntry', 'RequirementLink', 'ManualLink', 'NetworkGroundTruth', 'SignalEvidence', 'Baseline', 'NetworkState'].map((n) => mongoose.model(n));
+    const models = [
+      'Signal',
+      'Feedback',
+      'Requirement',
+      'StatusHistory',
+      'LedgerEntry',
+      'RequirementLink',
+      'ManualLink',
+      'NetworkGroundTruth',
+      'SignalEvidence',
+      'Baseline',
+      'NetworkState',
+      'ScheduleTask',
+      'ScheduleSettings',
+      'ScheduleVersion',
+      'ScheduleLeave',
+      'ScheduleApprovalHistory',
+    ].map((n) => mongoose.model(n));
     await Promise.all(models.map((m) => m.deleteMany({ projectId: { $in: [projectId, ...extraProjects] } })));
     await Promise.all([User.deleteMany({ _id: { $in: [pm.user._id, member.user._id, outsider.user._id] } }), Project.deleteMany({ projectId: { $in: [projectId, ...extraProjects] } })]);
     await new Promise((r) => server.close(r));
