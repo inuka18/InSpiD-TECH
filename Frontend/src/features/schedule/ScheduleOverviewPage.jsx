@@ -22,6 +22,7 @@ import { useScheduleHistory } from "./context/ScheduleHistoryContext";
 import { useGaps } from "../../hooks/useGaps";
 import { usePropagationRuns } from "../../hooks/usePropagationRuns";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
+import { updateScheduleTask } from "../../services/schedulePhasesService";
 import {
   flattenTasks,
   varianceDays,
@@ -66,7 +67,7 @@ export function ScheduleOverviewPage() {
   const isPM = role === ROLES.PM;
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { settings: workCalendar } = useWorkCalendar();
-  const { pushHistory, saveVersion, versions } = useScheduleHistory();
+  const { pushHistory, saveVersion, versions, refreshSchedule } = useScheduleHistory();
   const { data: gaps } = useGaps(activeProjectId);
   const { data: impactRuns } = usePropagationRuns(activeProjectId);
 
@@ -98,33 +99,77 @@ export function ScheduleOverviewPage() {
   }));
   const donorTasksForPanel = donorTasksRaw.map((t) => ({ task: t }));
 
-  const handleRedistribute = () => {
-    const behindNow = tasks.filter((t) => t.critical && isAtRisk(t) && varianceDays(t) > 0);
-    const donorsNow = tasks.filter((t) => !t.critical && !isAtRisk(t) && t.status !== "done");
+  const handleRedistribute = async () => {
+    const behindNow = tasks.filter(
+      (t) => t.critical && isAtRisk(t) && varianceDays(t) > 0
+    );
+    const donorsNow = tasks.filter(
+      (t) => !t.critical && !isAtRisk(t) && t.status !== "done"
+    );
+
     if (behindNow.length === 0 || donorsNow.length === 0) {
       setToast("No redistributable slack found.");
       return;
     }
-    saveVersion("Before buffer re-optimization", tasks, activeProjectId);
-    const snapshots  = [];
+
+    const snapshots = [];
     const donorNames = new Set();
-    behindNow.forEach((t, i) => {
-      const donor = donorsNow[i % donorsNow.length];
-      snapshots.push({ task: t, prevEnd: t.end, prevBufferDonor: t.bufferDonor });
-      pullTaskInByDays(t, 1);
-      t.bufferDonor = donor.name;
-      donorNames.add(donor.name);
-    });
-    pushHistory(`Redistributed buffers for ${snapshots.length} task(s)`, () => {
-      snapshots.forEach(({ task: t, prevEnd, prevBufferDonor }) => {
-        t.end = prevEnd;
-        t.bufferDonor = prevBufferDonor;
-      });
-    });
-    bump((n) => n + 1);
-    setToast(
-      `Re-optimized: ${snapshots.length} critical task(s) pulled in by 1 day (${snapshots.length}d recovered), buffer sourced from ${[...donorNames].join(", ")}.`
-    );
+
+    try {
+      // Save the current MongoDB schedule before changing dates.
+      await saveVersion("Before buffer re-optimization", tasks);
+
+      for (let i = 0; i < behindNow.length; i++) {
+        const task = behindNow[i];
+        const donor = donorsNow[i % donorsNow.length];
+
+        const previous = {
+          task,
+          start: task.start,
+          end: task.end,
+          bufferDonor: task.bufferDonor,
+        };
+
+        pullTaskInByDays(task, 1);
+
+        await updateScheduleTask(activeProjectId, task.id, {
+          start: task.start,
+          end: task.end,
+        });
+
+        task.bufferDonor = donor.name;
+        snapshots.push(previous);
+        donorNames.add(donor.name);
+      }
+
+      pushHistory(
+        `Redistributed buffers for ${snapshots.length} task(s)`,
+        async () => {
+          for (const item of snapshots) {
+            await updateScheduleTask(activeProjectId, item.task.id, {
+              start: item.start,
+              end: item.end,
+            });
+
+            item.task.start = item.start;
+            item.task.end = item.end;
+            item.task.bufferDonor = item.bufferDonor;
+          }
+
+          refreshSchedule();
+        }
+      );
+
+      refreshSchedule();
+
+      setToast(
+        `Re-optimized: ${snapshots.length} critical task(s) pulled in by 1 day. Buffer sourced from ${[...donorNames].join(", ")}.`
+      );
+    } catch (error) {
+      console.error("Buffer redistribution failed:", error);
+      setToast(error.message || "Could not save buffer redistribution.");
+      refreshSchedule();
+    }
   };
 
   // ── Multi-level variance ──────────────────────────────────────────────────
@@ -208,7 +253,23 @@ export function ScheduleOverviewPage() {
             </CardContent>
           </Card>
           <Card>
-          <CardHeader className="flex-row items-start justify-between gap-3 space-y-0"><div><CardTitle className="text-base">Schedule versions</CardTitle></div><Button size="sm" disabled={!isPM || tasks.length === 0} onClick={() => { const version = saveVersion("Manual schedule snapshot", tasks, activeProjectId); setSelectedVersionId(version.id); setToast(`Saved ${version.label} with ${version.taskCount} tasks.`); }}><Save className="h-4 w-4" />Save version</Button></CardHeader>
+          <CardHeader className="flex-row items-start justify-between gap-3 space-y-0"><div><CardTitle className="text-base">Schedule versions</CardTitle></div><Button size="sm" disabled={!isPM || tasks.length === 0} onClick={async () => {
+            try {
+              const version = await saveVersion(
+                "Manual schedule snapshot",
+                tasks,
+                activeProjectId
+              );
+
+              setSelectedVersionId(version.id);
+              setToast(
+                `Saved ${version.label} with ${version.taskCount} tasks.`
+              );
+            } catch (error) {
+              console.error("Could not save schedule version:", error);
+              setToast(error.message || "Could not save schedule version.");
+            }
+          }}><Save className="h-4 w-4" />Save version</Button></CardHeader>
             <CardContent className="space-y-2">
               {projectVersions.length ? <div className="max-h-64 space-y-2 overflow-y-auto pr-1">{projectVersions.map((version) => <div key={version.id} className={`flex items-center justify-between gap-3 rounded-lg border p-3 ${selectedVersionId === version.id ? "border-primary/40 bg-primary/[0.04]" : "border-border"}`}><div className="min-w-0"><p className="truncate text-sm font-medium">{version.label}</p><p className="text-xs text-muted-foreground">{new Date(version.createdAt).toLocaleString()} · {version.taskCount} tasks</p></div><Button variant={selectedVersionId === version.id ? "secondary" : "outline"} size="sm" onClick={() => setSelectedVersionId(selectedVersionId === version.id ? null : version.id)}>{selectedVersionId === version.id ? "Hide" : "View"}</Button></div>)}</div> : <p className="py-4 text-center text-sm text-muted-foreground">No saved versions</p>}
               {selectedVersion && <div className="mt-3 overflow-hidden rounded-lg border border-border">
@@ -234,8 +295,10 @@ export function ScheduleOverviewPage() {
           runs={impactRuns}
           tasks={tasks}
           isPM={isPM}
+          projectId={activeProjectId}
           saveVersion={saveVersion}
           pushHistory={pushHistory}
+          refreshSchedule={refreshSchedule}
           onApplied={({ gap, days, count }) => {
             bump((value) => value + 1);
             setToast(`Saved the previous version and shifted ${count} task${count === 1 ? "" : "s"} by ${days} day${days === 1 ? "" : "s"} for ${gap.id}. Gantt charts are updated.`);

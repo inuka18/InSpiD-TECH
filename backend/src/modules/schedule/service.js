@@ -27,9 +27,12 @@ function apiTask(task, requirementTitles = new Map()) {
     name: task.name,
     description: task.description,
     role: task.role,
-    durationMinutes: task.estimateMinutes,
-    estimatedEffortHours: task.estimateMinutes / 60,
-    remainingDurationMinutes: task.status === 'done' ? 0 : Math.ceil(task.estimateMinutes * (100 - task.progress) / 100),
+    originalEstimateMinutes: task.originalMlEstimateMinutes ?? task.estimateMinutes,
+    pmAdjustedEstimateMinutes: task.pmAdjustedEstimateMinutes ?? null,
+    approvedEstimateMinutes: task.approvedEstimateMinutes ?? null,
+    durationMinutes: approvedDurationMinutes(task),
+    estimatedEffortHours: approvedDurationMinutes(task) / 60,
+    remainingDurationMinutes: remainingMinutes(task),
     status: task.status,
     progress: task.progress,
     assigneeId: assigneeIds[0] ?? null,
@@ -46,8 +49,14 @@ function apiTask(task, requirementTitles = new Map()) {
   };
 }
 
+function approvedDurationMinutes(task) {
+  return task.approvedEstimateMinutes ?? task.estimateMinutes;
+}
+
 function remainingMinutes(task) {
-  return task.status === 'done' ? 0 : Math.ceil(task.estimateMinutes * (100 - task.progress) / 100);
+  return task.status === 'done'
+    ? 0
+    : Math.ceil(approvedDurationMinutes(task) * (100 - task.progress) / 100);
 }
 
 function dependencyIds(task) { return task.dependencies ?? []; }
@@ -165,7 +174,10 @@ function planTasks(tasks, settings) {
     return {
       requirementId: requirementId === 'unlinked' ? null : requirementId,
       taskCount: requirementTasks.length,
-      totalMinutes: requirementTasks.reduce((sum, task) => sum + task.estimateMinutes, 0),
+      totalMinutes: requirementTasks.reduce(
+        (sum, task) => sum + approvedDurationMinutes(task),
+        0
+      ),
       remainingMinutes: requirementTasks.reduce((sum, task) => sum + remainingMinutes(task), 0),
       sprintNumbers,
       overCapacityTaskIds: requirementUpdates.filter((update) => update.overCapacity).map((update) => update.task.taskId),
@@ -266,18 +278,62 @@ async function importTasks(projectId, tasks) {
 async function updateTask(projectId, taskId, body, actor) {
   const task = await ScheduleTask.findOne({ projectId, taskId });
   if (!task) throw new AppError(404, 'NOT_FOUND', `Task ${taskId} not found`);
+
   if (actor.role !== 'PM') {
-    if (!task.assigneeIds.some((id) => String(id) === actor.id)) throw new AppError(403, 'FORBIDDEN', 'Team members may update only tasks assigned to them');
-    if (Object.keys(body).some((key) => !['status', 'progress'].includes(key))) throw new AppError(403, 'FORBIDDEN', 'Team members may update task status and progress only');
+    if (!task.assigneeIds.some((id) => String(id) === actor.id)) {
+      throw new AppError(403, 'FORBIDDEN', 'Team members may update only tasks assigned to them');
+    }
+    if (Object.keys(body).some((key) => !['status', 'progress'].includes(key))) {
+      throw new AppError(403, 'FORBIDDEN', 'Team members may update task status and progress only');
+    }
   }
+
   await validateLinks(projectId, body, taskId);
+
+  const taskContentFields = [
+    'requirementId',
+    'phaseId',
+    'phaseName',
+    'name',
+    'description',
+    'role',
+    'dependencies',
+  ];
+
+  const taskContentChanged = taskContentFields.some((field) => {
+    if (body[field] === undefined) return false;
+
+    const before = task[field] ?? null;
+    const after = body[field] ?? null;
+
+    return field === 'dependencies'
+      ? JSON.stringify(before ?? []) !== JSON.stringify(after ?? [])
+      : String(before ?? '') !== String(after ?? '');
+  });
+
+  const durationChanged = body.estimateMinutes !== undefined
+    && Number(body.estimateMinutes) !== Number(task.estimateMinutes);
+
   if (body.status === 'done') body.progress = 100;
   else if (body.status === 'not-started') body.progress = 0;
-  else if (body.status && body.progress === undefined && task.progress >= 100) body.progress = body.status === 'review' ? 90 : 50;
+  else if (body.status && body.progress === undefined && task.progress >= 100) {
+    body.progress = body.status === 'review' ? 90 : 50;
+  }
+
   Object.assign(task, body, {
     ...(body.start ? { start: dateOf(body.start) } : {}),
     ...(body.end ? { end: dateOf(body.end) } : {}),
   });
+
+  if (taskContentChanged) {
+    task.approvalStatus = task.approvalStatus === 'approved' ? 'stale' : 'pending';
+    task.durationApprovalStatus = task.durationApprovalStatus === 'approved' ? 'stale' : 'pending';
+    task.approvedEstimateMinutes = null;
+  } else if (durationChanged) {
+    task.durationApprovalStatus = task.durationApprovalStatus === 'approved' ? 'stale' : 'pending';
+    task.approvedEstimateMinutes = null;
+  }
+
   await task.save();
   return apiTask(task.toObject(), await getTitles(projectId));
 }
@@ -295,7 +351,34 @@ async function updateSettings(projectId, body) {
 }
 
 async function previewPlan(projectId) {
-  const [tasks, settings] = await Promise.all([getTasks(projectId), getSettings(projectId)]);
+  const [tasks, settings] = await Promise.all([
+    getTasks(projectId),
+    getSettings(projectId),
+  ]);
+
+  if (!tasks.length) {
+    throw new AppError(409, 'NO_SCHEDULE_TASKS', 'There are no tasks available for scheduling');
+  }
+
+  const stale = await detectStaleApprovals(projectId);
+
+  const notReady = tasks.filter((task) => {
+    return stale.staleTaskIds.includes(task.taskId)
+      || stale.staleDurationTaskIds.includes(task.taskId)
+      || task.approvalStatus !== 'approved'
+      || task.durationApprovalStatus !== 'approved'
+      || !task.approvedEstimateMinutes;
+  }).map((task) => task.taskId);
+
+  if (notReady.length) {
+    throw new AppError(
+      409,
+      'TASKS_NOT_APPROVED',
+      'Every task and duration must have current PM approval before schedule preview',
+      { taskIds: notReady },
+    );
+  }
+
   return planTasks(tasks, settings);
 }
 
@@ -306,14 +389,45 @@ async function saveVersion(projectId, label, actor) {
 }
 
 async function applyPlan(projectId, actor) {
-  const [tasks, settings] = await Promise.all([getTasks(projectId), getSettings(projectId)]);
-  const plan = planTasks(tasks, settings);
-  const version = await ScheduleVersion.create({ projectId, label: 'Before sprint replan', createdBy: actor.id, settings, tasks, taskCount: tasks.length });
+  const plan = await previewPlan(projectId);
+
+  const [tasks, settings] = await Promise.all([
+    getTasks(projectId),
+    getSettings(projectId),
+  ]);
+
+  const version = await ScheduleVersion.create({
+    projectId,
+    label: 'Before sprint replan',
+    createdBy: actor.id,
+    settings,
+    tasks,
+    taskCount: tasks.length,
+  });
+
   const writes = plan.updates.map(({ task, start, end, sprintNumber }) => ({
-    updateOne: { filter: { projectId, taskId: task.taskId, status: { $ne: 'done' } }, update: { $set: { start, end, plannedSprintNumber: sprintNumber } } },
+    updateOne: {
+      filter: {
+        projectId,
+        taskId: task.taskId,
+        status: { $ne: 'done' },
+      },
+      update: {
+        $set: { start, end, plannedSprintNumber: sprintNumber },
+      },
+    },
   }));
-  if (writes.length) await ScheduleTask.bulkWrite(writes);
-  return { ...plan, versionId: String(version._id), appliedTaskCount: writes.length, completedTasksPreserved: tasks.filter((task) => task.status === 'done').length };
+
+  if (writes.length) {
+    await ScheduleTask.bulkWrite(writes);
+  }
+
+  return {
+    ...plan,
+    versionId: String(version._id),
+    appliedTaskCount: writes.length,
+    completedTasksPreserved: tasks.filter((task) => task.status === 'done').length,
+  };
 }
 
 async function eligiblePeople(projectId, memberId, leaveDate, tasks, settings) {
@@ -560,6 +674,13 @@ async function approveProject(projectId, body, actor) {
   ensurePm(actor);
   const decision = approvalDecision(body);
   const tasks = await getTasks(projectId);
+  if (decision === 'approved' && tasks.length === 0) {
+    throw new AppError(
+      409,
+      'NO_SCHEDULE_TASKS',
+      'Cannot approve a project without schedule tasks',
+    );
+  }
   if (decision === 'approved') {
     const stale = await detectStaleApprovals(projectId);
     const notReady = tasks.filter((task) => {

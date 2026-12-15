@@ -27,6 +27,24 @@ export async function fetchTeam(projectId) {
   return rosters.flat().map(toMember);
 }
 
+export async function fetchProjectTeam(projectId) {
+  if (!projectId) return [];
+
+  const members = await api(
+    `/projects/${encodeURIComponent(projectId)}/team`
+  );
+
+  return (members ?? []).map((member) => ({
+    ...member,
+    id: String(member.id),
+    initials: member.name
+      ?.split(" ")
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase() ?? "",
+  }));
+}
+
 // PM only. The backend can only add a user who is already registered (by email).
 export async function addTeamMember(projectId, email) {
   return toMember(await api(`/projects/${encodeURIComponent(projectId)}/team`, { method: "POST", body: { email } }));

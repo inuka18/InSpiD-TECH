@@ -3,6 +3,7 @@ import { CalendarClock, GitBranch, Save } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Badge } from "../../../components/ui/badge";
 import { getGapById } from "../../../data/mockGaps";
+import { updateScheduleTask } from "../../../services/schedulePhasesService";
 import { addDays, formatShortDate } from "../lib/scheduleUtils";
 
 function slipDays(run) {
@@ -13,7 +14,16 @@ function slipDays(run) {
 // Uses the approved impact assessment. It does not
 // re-calculate impact: it turns that approved schedule delta into an explicit,
 // reviewable change to the shared schedule task objects used by every Gantt.
-export function ImpactReschedulePanel({ runs = [], tasks = [], isPM, saveVersion, pushHistory, onApplied }) {
+export function ImpactReschedulePanel({
+  runs = [],
+  tasks = [],
+  isPM,
+  projectId,
+  saveVersion,
+  pushHistory,
+  refreshSchedule,
+  onApplied,
+}) {
   const eligibleRuns = useMemo(() => runs.filter((run) => run.sentToC3), [runs]);
   const [runId, setRunId] = useState(eligibleRuns[0]?.id ?? "");
   const selectedRun = eligibleRuns.find((run) => run.id === runId) ?? eligibleRuns[0];
@@ -21,18 +31,76 @@ export function ImpactReschedulePanel({ runs = [], tasks = [], isPM, saveVersion
   const affectedTasks = gap ? tasks.filter((task) => gap.taskIds?.includes(task.id)) : [];
   const days = slipDays(selectedRun);
 
-  const applyImpact = () => {
-    if (!selectedRun || !gap || affectedTasks.length === 0) return;
-    const snapshots = affectedTasks.map((task) => ({ task, start: task.start, end: task.end }));
-    saveVersion(`Before assessed impact: ${gap.id}`, tasks);
-    pushHistory(`Applied assessed impact (${gap.id})`, () => {
-      snapshots.forEach(({ task, start, end }) => { task.start = start; task.end = end; });
-    });
-    affectedTasks.forEach((task) => {
-      task.start = addDays(task.start, days);
-      task.end = addDays(task.end, days);
-    });
-    onApplied?.({ gap, days, count: affectedTasks.length });
+  const applyImpact = async () => {
+    if (!selectedRun || !gap || affectedTasks.length === 0 || !projectId) {
+      return;
+    }
+
+    const snapshots = affectedTasks.map((task) => ({
+      task,
+      start: task.start,
+      end: task.end,
+    }));
+
+    try {
+      // Save the previous MongoDB schedule first.
+      await saveVersion(`Before assessed impact: ${gap.id}`, tasks);
+
+      const updatedTasks = [];
+
+      for (const item of snapshots) {
+        const newStart = addDays(item.start, days);
+        const newEnd = addDays(item.end, days);
+
+        await updateScheduleTask(projectId, item.task.id, {
+          start: newStart,
+          end: newEnd,
+        });
+
+        updatedTasks.push(item);
+        item.task.start = newStart;
+        item.task.end = newEnd;
+      }
+
+      pushHistory(`Applied assessed impact (${gap.id})`, async () => {
+        for (const item of snapshots) {
+          await updateScheduleTask(projectId, item.task.id, {
+            start: item.start,
+            end: item.end,
+          });
+
+          item.task.start = item.start;
+          item.task.end = item.end;
+        }
+
+        refreshSchedule?.();
+      });
+
+      refreshSchedule?.();
+
+      onApplied?.({ gap, days, count: affectedTasks.length });
+    } catch (error) {
+      console.error("Applying assessed impact failed:", error);
+
+      // Restore any tasks already changed if a later update fails.
+      for (const item of snapshots) {
+        if (!updatedTasks.includes(item)) continue;
+
+        try {
+          await updateScheduleTask(projectId, item.task.id, {
+            start: item.start,
+            end: item.end,
+          });
+        } catch (rollbackError) {
+          console.error("Could not restore task dates:", rollbackError);
+        }
+
+        item.task.start = item.start;
+        item.task.end = item.end;
+      }
+
+      refreshSchedule?.();
+    }
   };
 
   if (!eligibleRuns.length) return null;

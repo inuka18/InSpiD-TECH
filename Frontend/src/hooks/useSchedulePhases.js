@@ -9,17 +9,33 @@ export function useSchedulePhases(projectId) {
 
   useEffect(() => {
     let cancelled = false;
+
+    if (!projectId) {
+      setData([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
+    setError(null);
+
     fetchSchedulePhases(projectId)
-      .then((res) => {
-        if (!cancelled) setData(applyCriticalPath(res));
+      .then((phases) => {
+        if (!cancelled) {
+          setData(applyCriticalPath(phases));
+        }
       })
       .catch((err) => {
-        if (!cancelled) setError(err);
+        if (!cancelled) {
+          setError(err);
+          setData([]);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+
     return () => {
       cancelled = true;
     };
