@@ -12,6 +12,7 @@ import { addWorkingDays, addWorkingMinutes, endOfWorkingDays, normalizeWorkingSt
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { useRole, ROLES } from "../../../context/RoleContext";
 import { getTaskEffortMinutes } from "../lib/requirementPlanner";
+import { updateScheduleTask } from "../../../services/schedulePhasesService";
 
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -62,8 +63,8 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const { data: phases, loading } = useSchedulePhases(projectId);
   const { data: capacity } = useResourceCapacity(projectId);
   const navigate = useNavigate();
-  const calendarToday = projectId === "proj-inspid-platform" ? new Date() : TODAY;
-  const [monthAnchor, setMonthAnchor] = useState(() => project?.startDate ? new Date(project.startDate) : TODAY);
+  const calendarToday = TODAY;
+  const [monthAnchor, setMonthAnchor] = useState(() => new Date(TODAY));
   const { settings } = useWorkCalendar();
   const { pushHistory, refreshSchedule } = useScheduleHistory();
   const { role } = useRole();
@@ -71,8 +72,8 @@ export function CalendarView({ projectId, project, onOpenDay }) {
 
 
   useEffect(() => {
-    setMonthAnchor(project?.startDate ? new Date(project.startDate) : TODAY);
-  }, [projectId, project?.startDate]);
+    setMonthAnchor(new Date(TODAY));
+  }, [projectId]);
 
 
   const tasks = useMemo(() => flattenTasks(phases), [phases, settings]);
@@ -133,7 +134,7 @@ export function CalendarView({ projectId, project, onOpenDay }) {
     navigate(`/projects/${projectId}/schedule/day?date=${dateKey(day)}`);
   };
 
-  const handleTaskDrop = (event, targetDay) => {
+  const handleTaskDrop = async (event, targetDay) => {
     event.preventDefault();
     const task = tasks.find((item) => item.id === event.dataTransfer.getData("text/task-id"));
     if (!task || !canReschedule) return;
@@ -152,11 +153,20 @@ export function CalendarView({ projectId, project, onOpenDay }) {
     if (dateKey(nextStart) === dateKey(task.start)) return;
     task.start = nextStart.toISOString();
     task.end = addWorkingMinutes(nextStart, getTaskEffortMinutes(task, settings), settings).toISOString();
-    pushHistory(`Rescheduled "${task.name}" from calendar`, () => {
+    try {
+      await updateScheduleTask(projectId, task.id, { start: task.start, end: task.end });
+      pushHistory(`Rescheduled "${task.name}" from calendar`, async () => {
+        await updateScheduleTask(projectId, task.id, { start: originalStart, end: originalEnd });
+        task.start = originalStart;
+        task.end = originalEnd;
+      });
+      refreshSchedule();
+    } catch (error) {
       task.start = originalStart;
       task.end = originalEnd;
-    });
-    refreshSchedule();
+      refreshSchedule();
+      console.error("Could not save calendar reschedule:", error);
+    }
   };
 
   if (loading) {

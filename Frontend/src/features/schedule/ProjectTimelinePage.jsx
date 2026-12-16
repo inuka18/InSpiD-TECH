@@ -16,7 +16,7 @@ import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useRole, ROLES } from "../../context/RoleContext";
 import { addWorkingDays, endOfWorkingDays, useWorkCalendar } from "./context/WorkCalendarContext";
-import { flattenTasks, formatShortDate } from "./lib/scheduleUtils";
+import { flattenTasks, formatShortDate, TODAY, endOfDay } from "./lib/scheduleUtils";
 
 const MIN_PX_PER_DAY = 2;
 const MAX_PX_PER_DAY = 60;
@@ -80,7 +80,7 @@ export function ProjectTimelinePage() {
     const ends = [...phases.map((p) => new Date(p.end)), ...phaseTasks.map((task) => new Date(task.end))];
     return {
       rangeStart: new Date(Math.min(...starts)),
-      rangeEnd: new Date(Math.max(...ends)),
+      rangeEnd: new Date(Math.max(...ends, endOfDay(TODAY).getTime())),
     };
   }, [phases, settings]);
 

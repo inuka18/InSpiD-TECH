@@ -9,12 +9,13 @@ import { getRequirementsForProject } from "../../../data/mockRequirements";
 import { TASK_STATUSES } from "../../../data/mockSchedulePhases";
 import {
   TODAY, statusBarClass, statusLabel, formatShortDate, addDays,
-  startOfWeek, startOfMonth, daysBetween, rescheduleTaskByDays, setTaskStatus,
+  startOfWeek, startOfMonth, startOfDay, daysBetween, rescheduleTaskByDays, setTaskStatus,
 } from "../lib/scheduleUtils";
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { cn } from "../../../lib/utils";
 import { useWorkCalendar, workingDaysBetween } from "../context/WorkCalendarContext";
 import { getTaskEffortMinutes } from "../lib/requirementPlanner";
+import { updateScheduleTask } from "../../../services/schedulePhasesService";
 
 const HEADER_H = 48;
 const PHASE_H  = 32;
@@ -446,7 +447,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const [renderTick, bump]        = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const forceRender = () => bump((n) => n + 1);
-  const { pushHistory } = useScheduleHistory();
+  const { pushHistory, refreshSchedule } = useScheduleHistory();
   const requirementTitles = useMemo(() => new Map(getRequirementsForProject(projectId ?? phases[0]?.projectId).map((item) => [item.id, item.title])), [phases, projectId]);
   const requirementTitleFor = (requirementId, tasks) => {
     if (!requirementId || requirementId === "unlinked") return "Tasks not linked to a requirement yet";
@@ -471,8 +472,9 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
     [rangeStart, rangeEnd, usesPx, pxPerDay]
   );
 
-  const todayInRange = TODAY >= rangeStart && TODAY <= rangeEnd;
-  const todayPos     = todayInRange ? scale(TODAY) : null;
+  const today = startOfDay(TODAY);
+  const todayInRange = today >= startOfDay(rangeStart) && today <= startOfDay(rangeEnd);
+  const todayPos     = todayInRange ? scale(today) : null;
 
   const visiblePhases = phases
     .map((phase) => ({
@@ -541,21 +543,59 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
     });
   };
 
-  const handleReschedule = (task, deltaDays) => {
+  const handleReschedule = async (task, deltaDays) => {
     const prevStart = task.start, prevEnd = task.end;
-    pushHistory(`Rescheduled "${task.name}" by ${deltaDays > 0 ? "+" : ""}${deltaDays}d`, () => {
-      task.start = prevStart; task.end = prevEnd;
-    });
     rescheduleTaskByDays(task, deltaDays);
     forceRender();
+    try {
+      await updateScheduleTask(projectId, task.id, { start: task.start, end: task.end });
+      pushHistory(`Rescheduled "${task.name}" by ${deltaDays > 0 ? "+" : ""}${deltaDays}d`, async () => {
+        await updateScheduleTask(projectId, task.id, { start: prevStart, end: prevEnd });
+        task.start = prevStart; task.end = prevEnd;
+      });
+      refreshSchedule();
+    } catch (error) {
+      task.start = prevStart; task.end = prevEnd;
+      forceRender();
+      console.error("Could not save task dates:", error);
+    }
   };
 
-  const handleChangeStatus = (task, status) => { setTaskStatus(task, status); forceRender(); };
-  const handleToggleMilestone = (task) => {
+  const handleChangeStatus = async (task, status) => {
+    const previous = { status: task.status, progress: task.progress };
+    setTaskStatus(task, status);
+    forceRender();
+    try {
+      await updateScheduleTask(projectId, task.id, { status, progress: task.progress });
+      pushHistory(`Changed status: "${task.name}"`, async () => {
+        await updateScheduleTask(projectId, task.id, previous);
+        task.status = previous.status;
+        task.progress = previous.progress;
+      });
+      refreshSchedule();
+    } catch (error) {
+      task.status = previous.status;
+      task.progress = previous.progress;
+      forceRender();
+      console.error("Could not save task status:", error);
+    }
+  };
+  const handleToggleMilestone = async (task) => {
     const previous = task.milestone;
     task.milestone = !task.milestone;
-    pushHistory(`${task.milestone ? "Marked" : "Removed"} milestone: "${task.name}"`, () => { task.milestone = previous; });
     forceRender();
+    try {
+      await updateScheduleTask(projectId, task.id, { milestone: task.milestone });
+      pushHistory(`${task.milestone ? "Marked" : "Removed"} milestone: "${task.name}"`, async () => {
+        await updateScheduleTask(projectId, task.id, { milestone: previous });
+        task.milestone = previous;
+      });
+      refreshSchedule();
+    } catch (error) {
+      task.milestone = previous;
+      forceRender();
+      console.error("Could not save milestone:", error);
+    }
   };
 
   if (visiblePhases.length === 0) {

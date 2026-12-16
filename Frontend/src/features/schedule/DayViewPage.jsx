@@ -39,18 +39,17 @@ function initialsFor(name) {
 }
 
 export function DayViewPage() {
-  const { activeProject, activeProjectId } = useScheduleView();
+  const { activeProjectId } = useScheduleView();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { settings: workCalendar } = useWorkCalendar();
   const { data: capacity } = useResourceCapacity(activeProjectId);
-  const [viewDate, setViewDate] = useState(() => new Date(activeProject?.activeSprint?.startDate ?? TODAY));
+  const [viewDate, setViewDate] = useState(() => new Date(TODAY));
   const [selectedTask, setSelectedTask] = useState(null);
   const [compareOpen, setCompareOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
-    const sprintStart = activeProject?.activeSprint?.startDate;
-    if (sprintStart) setViewDate(new Date(sprintStart));
+    setViewDate(new Date(TODAY));
   }, [activeProjectId]);
 
   // Deep link support: the Variance Drill-Down modal's task cards (and

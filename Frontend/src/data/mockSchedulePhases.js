@@ -21,7 +21,8 @@ const iso = (s) => s;
 // Fixed "today" for every relative calculation in this feature (Day/Week/
 // Sprint windows, on-time vs. late comparisons). Matches the date this
 // prototype's other mock data (sprints, meetings) is already anchored to.
-export const TODAY = new Date("2026-08-29T09:00:00+05:30");
+export const TODAY = new Date();
+TODAY.setHours(9, 0, 0, 0);
 
 export const PHASE_NAMES = ["Discovery & Requirements", "Design & Architecture", "Development", "Launch"];
 

@@ -34,7 +34,7 @@ import {
 } from "./lib/scheduleUtils";
 
 export function WeekViewPage() {
-  const { activeProject, activeProjectId } = useScheduleView();
+  const { activeProjectId } = useScheduleView();
   const navigate = useNavigate();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { data: capacity } = useResourceCapacity(activeProjectId);
@@ -44,7 +44,7 @@ export function WeekViewPage() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const baseWeekStart = startOfWeek(activeProject?.activeSprint?.startDate ?? TODAY);
+  const baseWeekStart = startOfWeek(TODAY);
   const weekStart = addDays(baseWeekStart, weekOffset * 7);
   const weekEnd = endOfDay(addDays(weekStart, 6));
   const isCurrentWeek = weekStart <= TODAY && weekEnd >= TODAY;
@@ -148,7 +148,7 @@ export function WeekViewPage() {
               <CardTitle className="text-base">Weekly Gantt plan</CardTitle>
             </CardHeader>
             <CardContent>
-              <GanttChart phases={phases} rangeStart={weekStart} rangeEnd={weekEnd} onSelectTask={setSelectedTask} />
+              <GanttChart phases={phases} rangeStart={weekStart} rangeEnd={weekEnd} onSelectTask={setSelectedTask} projectId={activeProjectId} />
             </CardContent>
           </Card>
         )}
