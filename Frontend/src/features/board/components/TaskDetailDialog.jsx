@@ -15,7 +15,7 @@ import { getGapById } from "../../../data/mockGaps";
 import { getTimeLogsForTask, addTimeLog } from "../../../data/mockTimeLogs";
 import { DELAY_REASONS } from "../../../data/mockSchedule";
 import { TASK_STATUSES } from "../../../data/mockSchedulePhases";
-import { statusLabel, statusBadgeVariant, causeStyle, setTaskStatus } from "../../../lib/taskStatus";
+import { statusLabel, statusBadgeVariant, causeStyle, setTaskStatus, taskAssigneeIds } from "../../../lib/taskStatus";
 import { cn } from "../../../lib/utils";
 
 const STATUS_TEXT = { "not-started": "Backlog", "in-progress": "In Progress", review: "Review", done: "Done" };
@@ -38,7 +38,9 @@ export function TaskDetailDialog({ task, team = [], projectId, canEdit, open, on
 
   if (!task) return null;
 
-  const assignee = team.find((member) => String(member.id) === String(task.assigneeId ?? task.assigneeIds?.[0])) ?? getTeamMemberById(task.assigneeId);
+  const assignees = taskAssigneeIds(task)
+    .map((id) => team.find((member) => String(member.id) === String(id)) ?? getTeamMemberById(id))
+    .filter(Boolean);
   const requirement = task.requirementId ? getRequirementById(task.requirementId) : null;
   const gap = task.cause?.linkedGapId ? getGapById(task.cause.linkedGapId) : null;
   const cause = task.cause ? causeStyle(task.cause.type) : null;
@@ -94,10 +96,10 @@ export function TaskDetailDialog({ task, team = [], projectId, canEdit, open, on
             )}
           </div>
           <DialogTitle>{task.name}</DialogTitle>
-          {assignee && (
+          {assignees.length > 0 && (
             <DialogDescription className="flex items-center gap-1.5">
               <User className="h-3.5 w-3.5" />
-              {assignee.name} · {assignee.jobTitle}
+              {assignees.map((assignee) => `${assignee.name} · ${assignee.jobTitle}`).join(", ")}
             </DialogDescription>
           )}
         </DialogHeader>

@@ -20,7 +20,7 @@ import { useScheduleView } from "../../hooks/useScheduleView";
 import { getTeamMemberById } from "../../data/mockTeam";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { useTeam } from "../../hooks/useTeam";
-import { ResourceAvatar } from "./components/ResourceAvatar";
+import { ResourceAvatar } from "../../components/common/ResourceAvatar";
 import {
   flattenTasks,
   isTaskActiveOn,

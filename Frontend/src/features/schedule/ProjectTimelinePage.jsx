@@ -15,8 +15,9 @@ import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useRole, ROLES } from "../../context/RoleContext";
-import { addWorkingDays, endOfWorkingDays, useWorkCalendar } from "./context/WorkCalendarContext";
+import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { flattenTasks, formatShortDate, TODAY, endOfDay } from "./lib/scheduleUtils";
+import { buildProjectSprints } from "./lib/projectSprints";
 
 const MIN_PX_PER_DAY = 2;
 const MAX_PX_PER_DAY = 60;
@@ -34,44 +35,16 @@ export function ProjectTimelinePage() {
   const [pxPerDay, setPxPerDay] = useState(MAX_PX_PER_DAY);
   const [compareOpen, setCompareOpen] = useState(false);
   const allTasks = useMemo(() => flattenTasks(phases), [phases]);
-  const sprintPhases = useMemo(() => {
-    if (!allTasks.length) return [];
-    const activeStart = activeProject?.activeSprint?.startDate ? new Date(activeProject.activeSprint.startDate) : null;
-    const projectStart = activeStart ?? new Date(Math.min(...allTasks.map((task) => new Date(task.start).getTime())));
-    const projectEnd = new Date(Math.max(...allTasks.map((task) => new Date(task.end).getTime())));
-    projectStart.setHours(9, 0, 0, 0);
-    if (activeStart) activeStart.setHours(9, 0, 0, 0);
-    const sprintWorkdays = Number(settings.sprintDays ?? 10);
-    const firstSprintNumber = activeProject?.activeSprint?.number ?? 1;
-    const sprints = [];
-    let start = addWorkingDays(projectStart, 0, settings.workdays);
-    let number = 1;
-    while (start <= projectEnd) {
-      const end = endOfWorkingDays(start, sprintWorkdays, settings.workdays);
-      const nextStart = addWorkingDays(start, sprintWorkdays, settings.workdays);
-      nextStart.setHours(9, 0, 0, 0);
-      const isActive = activeStart && activeStart >= start && activeStart < nextStart;
-      const sprintNumber = firstSprintNumber + number - 1;
-      const sprintTasks = allTasks.filter((task) => {
-        const assignedSprint = Number.isInteger(task.plannedSprintNumber)
-          ? task.plannedSprintNumber
-          : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
-        if (assignedSprint !== null) return assignedSprint === Math.max(1, sprintNumber);
-        const taskStart = new Date(task.start);
-        return taskStart >= start && taskStart < nextStart;
-      });
-      if (sprintTasks.length) sprints.push({
-        id: `project-sprint-${number}`,
-        name: `${isActive ? activeProject.activeSprint.name : `Sprint ${Math.max(1, sprintNumber)}`} · ${sprintWorkdays} working days`,
-        start: start.toISOString(),
-        end: end.toISOString(),
-        tasks: sprintTasks,
-      });
-      start = nextStart;
-      number += 1;
-    }
-    return sprints;
-  }, [allTasks, activeProject, phases, settings]);
+  const sprintPhases = useMemo(
+    () => buildProjectSprints(allTasks, activeProject?.activeSprint, settings).map((sprint) => ({
+      id: sprint.id,
+      name: sprint.name,
+      start: sprint.start.toISOString(),
+      end: sprint.end.toISOString(),
+      tasks: sprint.tasks,
+    })),
+    [allTasks, activeProject?.activeSprint, settings]
+  );
 
   const { rangeStart, rangeEnd } = useMemo(() => {
     if (phases.length === 0) return { rangeStart: null, rangeEnd: null };

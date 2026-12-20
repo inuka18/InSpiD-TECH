@@ -15,7 +15,7 @@ import { useScheduleHistory } from "./context/ScheduleHistoryContext";
 import { useRole, ROLES } from "../../context/RoleContext";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
-import { ResourceAvatar } from "./components/ResourceAvatar";
+import { ResourceAvatar } from "../../components/common/ResourceAvatar";
 
 const SKILLS = {
   "Backend Developer": ["Node.js", "Express", "MongoDB", "AWS"], "Frontend Developer": ["React", "TypeScript", "JavaScript", "Accessibility"],

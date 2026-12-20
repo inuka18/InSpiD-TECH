@@ -4,6 +4,7 @@ import { addTeamMember, fetchTeam, removeTeamMember } from "../services/teamServ
 import { useRole } from "./RoleContext";
 
 const ProjectContext = createContext(null);
+const RENT_EASE_DEMO_ACCOUNTS = new Set(["pm.ret@inspid.test", "developer.ret@inspid.test"]);
 
 // Backend project ids are 3-20 characters of A-Z, 0-9 and "-" (for example "SYS-RET").
 function projectIdFromName(name, taken) {
@@ -31,14 +32,15 @@ export function ProjectProvider({ children }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const list = await fetchProjects();
+      const includeRentEaseDemo = RENT_EASE_DEMO_ACCOUNTS.has(currentUser?.email?.toLowerCase());
+      const list = await fetchProjects({ includeRentEaseDemo });
       const teams = await Promise.all(list.map((p) => fetchTeam(p.id).catch(() => [])));
       setProjects(list);
       setTeamRows(teams.flat());
     } catch (err) {
       setError(err);
     }
-  }, []);
+  }, [currentUser?.email]);
 
   useEffect(() => {
     if (!userId) {

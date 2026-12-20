@@ -4,6 +4,7 @@ import { RequireAuth } from "./components/layout/RequireAuth";
 import { ProjectScopedLayout } from "./components/layout/ProjectScopedLayout";
 import { RequirePM } from "./components/layout/RequirePM";
 import { LoginPage } from "./features/auth/LoginPage";
+import { SignupPage } from "./features/auth/SignupPage";
 import { GlobalDashboardPage } from "./features/dashboard/GlobalDashboardPage";
 import { ProjectDashboardPage } from "./features/dashboard/ProjectDashboardPage";
 import { ProjectsPage } from "./features/projects/ProjectsPage";
@@ -43,6 +44,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>

@@ -16,7 +16,7 @@ import { Avatar, AvatarFallback } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
 import { isLate, isSameDay, statusLabel } from "./lib/scheduleUtils";
 import { useTeam } from "../../hooks/useTeam";
-import { ResourceAvatar } from "./components/ResourceAvatar";
+import { ResourceAvatar } from "../../components/common/ResourceAvatar";
 import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";

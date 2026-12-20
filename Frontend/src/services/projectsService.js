@@ -27,9 +27,10 @@ export function toProject(p) {
   };
 }
 
-export async function fetchProjects() {
+export async function fetchProjects({ includeRentEaseDemo = false } = {}) {
   const projects = (await api("/projects")).map(toProject);
-  return projects.some((project) => project.id === RENT_EASE_PROJECT_ID) ? projects : [...projects, RENT_EASE_PROJECT];
+  if (!includeRentEaseDemo || projects.some((project) => project.id === RENT_EASE_PROJECT_ID)) return projects;
+  return [...projects, RENT_EASE_PROJECT];
 }
 
 export async function fetchProjectById(id) {

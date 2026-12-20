@@ -28,6 +28,12 @@ export function daysBetween(a, b) {
   return Math.round((new Date(b) - new Date(a)) / MS_PER_DAY);
 }
 
+// Older task records use one assignee; shared schedule records can hold several.
+export function taskAssigneeIds(task) {
+  if (Array.isArray(task.assigneeIds) && task.assigneeIds.length > 0) return task.assigneeIds;
+  return task.assigneeId ? [task.assigneeId] : [];
+}
+
 // Positive = running late (actual end after baseline end). Zero or
 // negative = on time or ahead.
 export function varianceDays(task) {

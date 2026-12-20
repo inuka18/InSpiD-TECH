@@ -15,6 +15,7 @@ import { ACTIVITY_TYPE_CONFIG } from "../../dashboard/components/ActivityFeed";
 import { KANBAN_COLUMNS } from "../../../data/mockSchedule";
 import { getDisplayStatus } from "../../../data/mockActions";
 import { formatRelativeTime, cn } from "../../../lib/utils";
+import { SkillEditor } from "./SkillEditor";
 
 const COLUMN_LABEL = Object.fromEntries(KANBAN_COLUMNS.map((c) => [c.id, c.label]));
 
@@ -45,6 +46,10 @@ export function TeamMemberDetailDialog({
   canSeeTasks,
   profile,
   profileLoading,
+  canEditSkills = false,
+  onSaveSkills,
+  savingSkills = false,
+  skillsError = "",
 }) {
   if (!member) return null;
 
@@ -80,6 +85,30 @@ export function TeamMemberDetailDialog({
             />
           </div>
           {member.email && <p className="text-xs text-muted-foreground">{member.email}</p>}
+        </div>
+
+        <Separator />
+
+        <div>
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Skills and experience</p>
+          {member.skills?.length ? (
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {member.skills.map((skill) => (
+                <Badge key={skill.name.toLocaleLowerCase()} variant="outline">{skill.name} · {skill.experienceLevel}</Badge>
+              ))}
+            </div>
+          ) : <p className="mb-3 text-sm text-muted-foreground">No skills added yet.</p>}
+          {canEditSkills && (
+            <SkillEditor
+              key={`${member.id}:${JSON.stringify(member.skills || [])}`}
+              skills={member.skills}
+              skillCatalog={member.skillCatalog}
+              jobTitle={member.jobTitle}
+              onSave={onSaveSkills}
+              saving={savingSkills}
+              error={skillsError}
+            />
+          )}
         </div>
 
         <Separator />

@@ -14,7 +14,7 @@ import { useProject } from "../../context/ProjectContext";
 import { useRole, ROLES } from "../../context/RoleContext";
 import { createBoardTask, updateBoardTaskStatus } from "../../services/boardService";
 import { getTeamMemberById } from "../../data/mockTeam";
-import { setTaskStatus } from "../../lib/taskStatus";
+import { setTaskStatus, taskAssigneeIds } from "../../lib/taskStatus";
 import { useScheduleHistory } from "../schedule/context/ScheduleHistoryContext";
 import { useRequirements } from "../../hooks/useRequirements";
 
@@ -55,7 +55,7 @@ export function KanbanBoardPage() {
   // "is this my own row".
   const canEdit = (task) => {
     if (isPM) return true;
-    const assignedIds = task.assigneeIds ?? (task.assigneeId ? [task.assigneeId] : []);
+    const assignedIds = taskAssigneeIds(task);
     if (currentUser?.id && assignedIds.some((id) => String(id) === String(currentUser.id))) return true;
     const rosterAssignee = team.find((member) => assignedIds.some((id) => String(id) === String(member.id)));
     if (rosterAssignee) return rosterAssignee.name === currentUser?.name;

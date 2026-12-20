@@ -13,6 +13,8 @@ export function toMember(m) {
     email: m.email || "",
     jobTitle: m.jobTitle || "Team Member",
     appRole: m.appRole,
+    skills: m.skills || [],
+    skillCatalog: m.skillCatalog || [],
     workloadPercent: 0,
     assignedTasksCount: 0,
   };
@@ -53,4 +55,16 @@ export async function addTeamMember(projectId, email) {
 // PM only.
 export async function removeTeamMember(projectId, userId) {
   return api(`/projects/${encodeURIComponent(projectId)}/team/${encodeURIComponent(userId)}`, { method: "DELETE" });
+}
+
+export async function updateMemberSkills(projectId, userId, skills) {
+  return api(`/projects/${encodeURIComponent(projectId)}/team/${encodeURIComponent(userId)}/skills`, {
+    method: "PUT",
+    body: { skills },
+  });
+}
+
+export async function fetchProfileChanges(projectId, { page = 1, limit = 25 } = {}) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+  return api(`/projects/${encodeURIComponent(projectId)}/team/profile-changes?${query}`);
 }

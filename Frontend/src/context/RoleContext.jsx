@@ -64,6 +64,18 @@ export function RoleProvider({ children }) {
     return user;
   }, []);
 
+  const register = useCallback(async ({ name, email, password, jobTitle }) => {
+    const data = await api("/auth/register", {
+      method: "POST",
+      body: { name, email, password, jobTitle },
+      auth: false,
+    });
+    setToken(data.token);
+    const user = toCurrentUser(data.user);
+    setCurrentUser(user);
+    return user;
+  }, []);
+
   const logout = useCallback(() => {
     clearToken();
     setCurrentUser(null);
@@ -76,10 +88,11 @@ export function RoleProvider({ children }) {
       isAuthenticated: currentUser !== null,
       loading,
       login,
+      register,
       logout,
       ROLES,
     }),
-    [currentUser, loading, login, logout]
+    [currentUser, loading, login, register, logout]
   );
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>;

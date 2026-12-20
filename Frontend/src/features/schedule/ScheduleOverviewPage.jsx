@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { ListChecks, RotateCcw, CheckCircle2, Save, Database, CalendarDays, Users, Target, Clock3 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
@@ -12,7 +12,6 @@ import { RestrictedButton } from "./components/RestrictedButton";
 import { SprintTimelineTable } from "./components/SprintTimelineTable";
 import { MilestoneCompareTable } from "./components/MilestoneCompareTable";
 import { DurationEstimateChart } from "./components/DurationEstimateChart";
-import { RootCausePanel } from "./components/RootCausePanel";
 import { ImpactReschedulePanel } from "./components/ImpactReschedulePanel";
 import { PertNetworkDiagram } from "../dashboard/components/PertNetworkDiagram";
 import { useSchedulePhases } from "../../hooks/useSchedulePhases";
@@ -87,11 +86,11 @@ export function ScheduleOverviewPage() {
 
   const tasks = useMemo(() => flattenTasks(phases), [phases, workCalendar]);
 
-  // ── KPI row ──────────────────────────────────────────────────────────────
+  // â”€â”€ KPI row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const totalTasks = tasks.length;
   const criticalAtRisk = tasks.filter((t) => t.critical && isAtRisk(t));
   const totalSlipDays = criticalAtRisk.reduce((sum, t) => sum + Math.max(0, varianceDays(t)), 0);
-  // ── Buffer redistribution ─────────────────────────────────────────────────
+  // â”€â”€ Buffer redistribution â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const donorTasksRaw    = tasks.filter((t) => !t.critical && !isAtRisk(t) && t.status !== "done");
   const criticalWithDonors = criticalAtRisk.map((t) => ({
     task: t,
@@ -173,7 +172,7 @@ export function ScheduleOverviewPage() {
     }
   };
 
-  // ── Multi-level variance ──────────────────────────────────────────────────
+  // â”€â”€ Multi-level variance â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const dayPool    = tasks.filter((t) => isTaskActiveOn(t, overviewDate));
   const weekPool   = tasks.filter((t) => overlapsRange(t, weekStart, weekEnd));
   const configuredSprint = activeProject?.activeSprint;
@@ -216,8 +215,8 @@ export function ScheduleOverviewPage() {
     : [];
   const levels = [
     buildLevel("day",     "Day",     dayPool, formatShortDate(overviewDate)),
-    buildLevel("week",    "Week",    weekPool, `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`),
-    buildLevel("sprint",  "Sprint",  sprintPool, sprint ? `${formatShortDate(sprintStart)} – ${formatShortDate(sprintEnd)}` : "No active sprint"),
+    buildLevel("week",    "Week",    weekPool, `${formatShortDate(weekStart)} â€“ ${formatShortDate(weekEnd)}`),
+    buildLevel("sprint",  "Sprint",  sprintPool, sprint ? `${formatShortDate(sprintStart)} â€“ ${formatShortDate(sprintEnd)}` : "No active sprint"),
     buildLevel("project", "Project", tasks, "Entire project"),
   ];
   const openGaps = gaps.filter((gap) => gap.status !== "Propagated");
@@ -225,12 +224,12 @@ export function ScheduleOverviewPage() {
   const handleSelectLevel = (level) => {
     setListDrill({
       title:    `${level.label} Level: Task Breakdown`,
-      subtitle: `${level.total} task${level.total === 1 ? "" : "s"} · ${level.delayedCount} delayed · ${level.totalSlip}d total slip`,
+      subtitle: `${level.total} task${level.total === 1 ? "" : "s"} Â· ${level.delayedCount} delayed Â· ${level.totalSlip}d total slip`,
       tasks:    level.tasks,
     });
   };
 
-  // ── Sprint burndown ───────────────────────────────────────────────────────
+  // â”€â”€ Sprint burndown â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (!loading && totalTasks === 0) {
     return <EmptyState icon={ListChecks} title="No schedule data yet" />;
   }
@@ -238,6 +237,9 @@ export function ScheduleOverviewPage() {
   return (
     <div className="space-y-6">
 
+      <div className="flex flex-col gap-1">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Schedule overview</h1>
+      </div>
       {/* TIMEFRAME SUMMARY */}
       {loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -273,15 +275,15 @@ export function ScheduleOverviewPage() {
         <div className="grid gap-4 xl:grid-cols-3">
           <Card className="border-primary/20">
             <CardHeader>
-              <div className="flex items-center gap-2"><Database className="h-4 w-4 text-primary" /><CardTitle className="text-base">Schedule inputs</CardTitle></div>
+              <div className="flex items-center gap-2"><Database className="h-4 w-4 text-primary" /><CardTitle className="text-base">Open schedule inputs</CardTitle></div>
             </CardHeader>
             <CardContent className="space-y-2">
-              {openGaps.slice(0, 3).map((gap) => <div key={gap.id} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{gap.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{gap.type} gap · {gap.taskIds.length} linked task{gap.taskIds.length === 1 ? "" : "s"} · {gap.confidence}% confidence</p></div><Badge variant={gap.severity === "High" ? "danger" : gap.severity === "Medium" ? "warning" : "outline"}>{gap.severity}</Badge></div>)}
+              {openGaps.slice(0, 3).map((gap) => <div key={gap.id} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{gap.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{gap.type} gap Â· {gap.taskIds.length} linked task{gap.taskIds.length === 1 ? "" : "s"} Â· {gap.confidence}% confidence</p></div><Badge variant={gap.severity === "High" ? "danger" : gap.severity === "Medium" ? "warning" : "outline"}>{gap.severity}</Badge></div>)}
               {openGaps.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No unresolved schedule inputs.</p>}
             </CardContent>
           </Card>
           <Card>
-          <CardHeader className="flex-row items-start justify-between gap-3 space-y-0"><div><CardTitle className="text-base">Schedule versions</CardTitle></div><Button size="sm" disabled={!isPM || tasks.length === 0} onClick={async () => {
+          <CardHeader className="flex-row items-start justify-between gap-3 space-y-0"><div><CardTitle className="text-base">Saved schedule versions</CardTitle></div><Button size="sm" disabled={!isPM || tasks.length === 0} onClick={async () => {
             try {
               const version = await saveVersion(
                 "Manual schedule snapshot",
@@ -299,22 +301,13 @@ export function ScheduleOverviewPage() {
             }
           }}><Save className="h-4 w-4" />Save version</Button></CardHeader>
             <CardContent className="space-y-2">
-              {projectVersions.length ? <div className="max-h-64 space-y-2 overflow-y-auto pr-1">{projectVersions.map((version) => <div key={version.id} className={`flex items-center justify-between gap-3 rounded-lg border p-3 ${selectedVersionId === version.id ? "border-primary/40 bg-primary/[0.04]" : "border-border"}`}><div className="min-w-0"><p className="truncate text-sm font-medium">{version.label}</p><p className="text-xs text-muted-foreground">{new Date(version.createdAt).toLocaleString()} · {version.taskCount} tasks</p></div><Button variant={selectedVersionId === version.id ? "secondary" : "outline"} size="sm" onClick={() => setSelectedVersionId(selectedVersionId === version.id ? null : version.id)}>{selectedVersionId === version.id ? "Hide" : "View"}</Button></div>)}</div> : <p className="py-4 text-center text-sm text-muted-foreground">No saved versions</p>}
+              {projectVersions.length ? <div className="max-h-64 space-y-2 overflow-y-auto pr-1">{projectVersions.map((version) => <div key={version.id} className={`flex items-center justify-between gap-3 rounded-lg border p-3 ${selectedVersionId === version.id ? "border-primary/40 bg-primary/[0.04]" : "border-border"}`}><div className="min-w-0"><p className="truncate text-sm font-medium">{version.label}</p><p className="text-xs text-muted-foreground">{new Date(version.createdAt).toLocaleString()} Â· {version.taskCount} tasks</p></div><Button variant={selectedVersionId === version.id ? "secondary" : "outline"} size="sm" onClick={() => setSelectedVersionId(selectedVersionId === version.id ? null : version.id)}>{selectedVersionId === version.id ? "Hide" : "View"}</Button></div>)}</div> : <p className="py-4 text-center text-sm text-muted-foreground">No saved versions.</p>}
               {selectedVersion && <div className="mt-3 overflow-hidden rounded-lg border border-border">
                 <div className="border-b border-border bg-muted/30 px-3 py-2"><p className="text-xs font-semibold">{selectedVersion.label}</p><p className="text-[10px] text-muted-foreground">Saved {new Date(selectedVersion.createdAt).toLocaleString()}</p></div>
                 <div className="max-h-72 overflow-auto"><table className="w-full min-w-[570px] text-left text-[10px]"><thead className="sticky top-0 bg-card text-muted-foreground"><tr>{["Task", "Start", "Finish", "Status", "Progress"].map((heading) => <th key={heading} className="border-b border-border px-2.5 py-2 font-semibold">{heading}</th>)}</tr></thead><tbody>{selectedVersion.snapshot.map((task) => <tr key={task.id} className="border-b border-border/60 last:border-0"><td className="max-w-40 px-2.5 py-2"><p className="truncate font-medium text-foreground" title={task.name}>{task.name ?? task.id}</p><p className="font-mono text-[9px] text-muted-foreground">{task.id}</p></td><td className="whitespace-nowrap px-2.5 py-2">{formatShortDate(task.start)}</td><td className="whitespace-nowrap px-2.5 py-2">{formatShortDate(task.end)}</td><td className="whitespace-nowrap px-2.5 py-2">{task.status}</td><td className="px-2.5 py-2 tabular-nums">{task.progress ?? 0}%</td></tr>)}</tbody></table></div>
               </div>}
             </CardContent>
           </Card>
-          <RootCausePanel
-            tasks={tasks}
-            label="Project overview"
-            onSelectCause={(category, affected) => setListDrill({
-              title: `${category} causes`,
-              subtitle: `${affected.length} task${affected.length === 1 ? "" : "s"} in this category`,
-              tasks: affected,
-            })}
-          />
         </div>
       )}
 
@@ -342,18 +335,18 @@ export function ScheduleOverviewPage() {
               <RotateCcw className="h-4.5 w-4.5" />
             </div>
             <p className="text-sm leading-relaxed text-foreground">
-              {criticalAtRisk.length} delayed · {totalSlipDays}d slip
+              {criticalAtRisk.length} delayed Â· {totalSlipDays}d slip
             </p>
           </div>
           {isPM ? (
             <Button onClick={handleRedistribute} className="shrink-0">
               <RotateCcw className="h-4 w-4" />
-              Redistribute Buffers
+              Rebalance schedule buffers
             </Button>
           ) : (
             <RestrictedButton label="Only Project Managers can trigger buffer redistribution" variant="default" size="default">
               <RotateCcw className="h-4 w-4" />
-              Redistribute Buffers
+              Rebalance schedule buffers
             </RestrictedButton>
           )}
         </div>
@@ -369,7 +362,7 @@ export function ScheduleOverviewPage() {
         <PertNetworkDiagram phases={phases} loading={loading} className="mt-0" />
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Planned vs. Actual: Multi-Level Variance</CardTitle>
+            <CardTitle className="text-base">Planned and actual progress</CardTitle>
           </CardHeader>
           <CardContent>
             {loading ? <Skeleton className="h-56 w-full" /> : <VarianceChart levels={levels} onSelectLevel={handleSelectLevel} />}
@@ -380,7 +373,7 @@ export function ScheduleOverviewPage() {
       {!loading && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Task Duration Estimation &amp; Forecast</CardTitle>
+            <CardTitle className="text-base">Task duration forecast</CardTitle>
           </CardHeader>
           <CardContent>
             <DurationEstimateChart tasks={tasks} onSelectTask={(task) => setListDrill({ title: task.name, subtitle: "Task duration estimate and current forecast", tasks: [task] })} />
@@ -388,12 +381,12 @@ export function ScheduleOverviewPage() {
         </Card>
       )}
 
-      {/* SPRINT TIMELINE — ALL SPRINTS ORIGINAL VS ACTUAL */}
+      {/* SPRINT TIMELINE â€” ALL SPRINTS ORIGINAL VS ACTUAL */}
       {!loading && (
-        <SprintTimelineTable tasks={tasks} activeSprint={sprint} />
+        <SprintTimelineTable tasks={tasks} activeSprint={hasConfiguredSprint ? configuredSprint : null} />
       )}
 
-      {/* MILESTONE TRACKER — ORIGINAL VS ACTUAL */}
+      {/* MILESTONE TRACKER â€” ORIGINAL VS ACTUAL */}
       {!loading && (
         <MilestoneCompareTable tasks={tasks} />
       )}

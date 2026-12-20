@@ -21,6 +21,7 @@ export {
   isLate,
   isAtRisk,
   setTaskStatus,
+  taskAssigneeIds,
   causeStyle,
   statusBarClass,
   statusBadgeVariant,
@@ -96,14 +97,6 @@ export function isTaskActiveOn(task, day) {
   const d = new Date(day);
   d.setHours(12, 0, 0, 0);
   return d >= startOfDay(start) && d <= endOfDay(end);
-}
-
-// Tasks created before shared ownership used `assigneeId`. Newer records can
-// use `assigneeIds`, while this helper gives every schedule view one safe,
-// consistent way to read either shape.
-export function taskAssigneeIds(task) {
-  if (Array.isArray(task.assigneeIds) && task.assigneeIds.length > 0) return task.assigneeIds;
-  return task.assigneeId ? [task.assigneeId] : [];
 }
 
 export function startOfDay(date) {
