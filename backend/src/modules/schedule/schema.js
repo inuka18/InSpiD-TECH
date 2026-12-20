@@ -59,6 +59,7 @@ const settingsBody = z.object({
   sprintDays: z.number().int().min(1).max(60),
   projectStart: isoDate.optional(),
   firstSprintNumber: z.number().int().min(1).optional(),
+  specialHolidays: z.array(z.object({ date: isoDate, name: z.string().trim().min(1).max(80) })).max(100).optional(),
 });
 
 const saveVersionBody = z.object({ label: z.string().trim().min(1).max(120) }).default({ label: 'Manual schedule snapshot' });

@@ -2,17 +2,13 @@ import { useMemo } from "react";
 import { TrendingUp, TrendingDown, Minus, CheckCircle2, AlertTriangle, Clock, Users } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../../../components/ui/card";
 import { Badge } from "../../../components/ui/badge";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
+import { ResourceAvatar } from "./ResourceAvatar";
 import { getTeamMemberById } from "../../../data/mockTeam";
 import {
   varianceDays, isLate, isAtRisk, statusLabel, statusBadgeVariant,
   formatShortDate, daysBetween,
 } from "../lib/scheduleUtils";
 import { cn } from "../../../lib/utils";
-
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
 
 // ── KPI strip ─────────────────────────────────────────────────────────────────
 function KpiStrip({ tasks }) {
@@ -134,9 +130,7 @@ function ComparisonTable({ tasks, onSelectTask }) {
                 </td>
                 <td className="border-b border-border/40 px-2.5 py-2 whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
-                    <Avatar className="h-5 w-5 shrink-0 text-[8px]">
-                      <AvatarFallback>{assignee ? initialsFor(assignee.name) : "?"}</AvatarFallback>
-                    </Avatar>
+                    {assignee ? <ResourceAvatar member={assignee} avatarClassName="h-5 w-5 shrink-0 text-[8px]" /> : <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] text-muted-foreground">?</span>}
                     <span className="text-muted-foreground">{assignee?.name ?? "—"}</span>
                   </div>
                 </td>

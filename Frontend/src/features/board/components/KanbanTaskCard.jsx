@@ -12,8 +12,8 @@ function initialsFor(name) {
 // One card on the Kanban board. `draggable` is decided by the caller
 // (PM, or the current Team Member persona is the assignee), everyone
 // can still click a card open to view it, draggable or not.
-export function KanbanTaskCard({ task, draggable, isDragging, onClick, onDragStart, onDragEnd }) {
-  const assignee = getTeamMemberById(task.assigneeId);
+export function KanbanTaskCard({ task, team = [], draggable, isDragging, onClick, onDragStart, onDragEnd }) {
+  const assignee = team.find((member) => String(member.id) === String(task.assigneeId ?? task.assigneeIds?.[0])) ?? getTeamMemberById(task.assigneeId);
   const cause = task.cause ? causeStyle(task.cause.type) : null;
 
   return (

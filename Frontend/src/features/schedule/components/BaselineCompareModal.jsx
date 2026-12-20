@@ -3,13 +3,9 @@ import { CalendarClock, Diamond, X, ZoomIn, ZoomOut } from "lucide-react";
 import { createPortal } from "react-dom";
 import { getTeamMemberById } from "../../../data/mockTeam";
 import { formatShortDate, daysBetween, addDays } from "../lib/scheduleUtils";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
+import { ResourceAvatar } from "./ResourceAvatar";
 import { GanttChart } from "./GanttChart";
 import { useWorkCalendar } from "../context/WorkCalendarContext";
-
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
 
 // Initial Plan Table
 
@@ -65,8 +61,8 @@ function InitialPlanTable({ phases }) {
                     <div className="flex items-center gap-2" title={assignees.map((person) => person.name).join(", ") || "Unassigned"}>
                       <div className="flex -space-x-2">
                         {assignees.length ? assignees.slice(0, 3).map((person) => (
-                          <Avatar key={person.id} className="h-7 w-7 border-2 border-white text-[8px] shadow-sm dark:border-card"><AvatarFallback>{initialsFor(person.name)}</AvatarFallback></Avatar>
-                        )) : <Avatar className="h-7 w-7 border-2 border-white text-[8px] dark:border-card"><AvatarFallback>?</AvatarFallback></Avatar>}
+                          <ResourceAvatar key={person.id} member={person} avatarClassName="h-7 w-7 border-2 border-white text-[8px] shadow-sm dark:border-card" />
+                        )) : <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-muted text-[8px] text-muted-foreground dark:border-card">?</span>}
                       </div>
                       <span className="text-[11px] font-medium text-slate-600 dark:text-muted-foreground">{assignees.length ? assignees[0].name : "Unassigned"}{assignees.length > 1 && <span className="ml-1 text-slate-400 dark:text-slate-500">+{assignees.length - 1}</span>}</span>
                     </div>

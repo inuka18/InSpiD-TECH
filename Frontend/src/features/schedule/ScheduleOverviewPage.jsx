@@ -22,6 +22,7 @@ import { useScheduleHistory } from "./context/ScheduleHistoryContext";
 import { useGaps } from "../../hooks/useGaps";
 import { usePropagationRuns } from "../../hooks/usePropagationRuns";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
+import { addWorkingDays, endOfWorkingDays } from "./context/WorkCalendarContext";
 import { updateScheduleTask } from "../../services/schedulePhasesService";
 import {
   flattenTasks,
@@ -175,15 +176,42 @@ export function ScheduleOverviewPage() {
   // ── Multi-level variance ──────────────────────────────────────────────────
   const dayPool    = tasks.filter((t) => isTaskActiveOn(t, overviewDate));
   const weekPool   = tasks.filter((t) => overlapsRange(t, weekStart, weekEnd));
-  const sprint     = activeProject?.activeSprint;
-  const sprintStart = sprint ? new Date(sprint.startDate) : null;
-  const sprintEnd   = sprint ? endOfDay(addDays(sprintStart, Number(workCalendar.sprintDays ?? 10) - 1)) : null;
+  const configuredSprint = activeProject?.activeSprint;
+  const configuredSprintStart = configuredSprint?.startDate ? new Date(configuredSprint.startDate) : null;
+  const hasConfiguredSprint = Number.isInteger(configuredSprint?.number)
+    && configuredSprint.number >= 1
+    && configuredSprintStart
+    && !Number.isNaN(configuredSprintStart.getTime());
+  const validTaskStarts = tasks.map((task) => new Date(task.start).getTime()).filter(Number.isFinite);
+  const sprintAnchor = hasConfiguredSprint
+    ? configuredSprintStart
+    : workCalendar.projectStart
+      ? new Date(workCalendar.projectStart)
+      : validTaskStarts.length ? new Date(Math.min(...validTaskStarts)) : TODAY;
+  const assignedSprintNumbers = tasks
+    .map((task) => Number.isInteger(task.plannedSprintNumber)
+      ? task.plannedSprintNumber
+      : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null)
+    .filter(Number.isInteger);
+  const sprintNumber = hasConfiguredSprint
+    ? configuredSprint.number
+    : assignedSprintNumbers.length ? Math.max(...assignedSprintNumbers) : Number(workCalendar.firstSprintNumber ?? 1);
+  const sprint = hasConfiguredSprint
+    ? configuredSprint
+    : { name: `Sprint ${sprintNumber}`, number: sprintNumber };
+  const sprintDays = Number(workCalendar.sprintDays ?? 10);
+  const sprintStart = hasConfiguredSprint
+    ? configuredSprintStart
+    : addWorkingDays(sprintAnchor, Math.max(0, (sprintNumber - Number(workCalendar.firstSprintNumber ?? 1)) * sprintDays), workCalendar.workdays);
+  const sprintEnd = hasConfiguredSprint && configuredSprint.endDate
+    ? endOfDay(new Date(configuredSprint.endDate))
+    : endOfWorkingDays(sprintStart, sprintDays, workCalendar.workdays);
   const sprintPool  = sprint
     ? tasks.filter((task) => {
       const assignedSprint = Number.isInteger(task.plannedSprintNumber)
         ? task.plannedSprintNumber
         : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
-      return assignedSprint === null ? overlapsRange(task, sprintStart, sprintEnd) : assignedSprint === sprint.number;
+      return assignedSprint === null ? overlapsRange(task, sprintStart, sprintEnd) : assignedSprint === sprintNumber;
     })
     : [];
   const levels = [

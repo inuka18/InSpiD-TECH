@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Target, ChevronLeft, ChevronRight, GitCompare } from "lucide-react";
+import { ChevronLeft, ChevronRight, GitCompare } from "lucide-react";
 import { RootCausePanel } from "./components/RootCausePanel";
 import { TaskAssignmentList } from "./components/TaskAssignmentList";
 import { BurndownChart } from "./components/BurndownChart";
@@ -7,7 +7,6 @@ import { BaselineCompareModal } from "./components/BaselineCompareModal";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
-import { EmptyState } from "../../components/common/EmptyState";
 import { GanttChart } from "./components/GanttChart";
 import { ScheduleStatRow } from "./components/ScheduleStatRow";
 import { VarianceDrillDownModal } from "./components/VarianceDrillDownModal";
@@ -23,6 +22,7 @@ import {
   overlapsRange,
   formatShortDate,
   taskAssigneeIds,
+  TODAY,
 } from "./lib/scheduleUtils";
 
 export function SprintViewPage() {
@@ -38,28 +38,48 @@ export function SprintViewPage() {
   const [listDrill, setListDrill] = useState(null);
   const [compareOpen, setCompareOpen] = useState(false);
 
+  const tasks = useMemo(() => flattenTasks(phases), [phases]);
   const sprint = activeProject?.activeSprint;
+  const configuredSprintStart = sprint?.startDate ? new Date(sprint.startDate) : null;
+  const hasConfiguredSprint = Number.isInteger(sprint?.number)
+    && sprint.number >= 1
+    && configuredSprintStart
+    && !Number.isNaN(configuredSprintStart.getTime());
+  const earliestTaskStart = tasks.length
+    ? new Date(Math.min(...tasks.map((task) => new Date(task.start).getTime()).filter(Number.isFinite)))
+    : null;
+  const firstSprintNumber = Number(settings.firstSprintNumber ?? 1);
+  const sprintAnchor = hasConfiguredSprint
+    ? configuredSprintStart
+    : settings.projectStart
+      ? new Date(settings.projectStart)
+      : earliestTaskStart && !Number.isNaN(earliestTaskStart.getTime()) ? earliestTaskStart : TODAY;
+  const assignedSprintNumbers = tasks
+    .map((task) => Number.isInteger(task.plannedSprintNumber)
+      ? task.plannedSprintNumber
+      : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null)
+    .filter(Number.isInteger);
+  const inferredSprintNumber = assignedSprintNumbers.length
+    ? Math.max(...assignedSprintNumbers)
+    : firstSprintNumber;
+  const baseSprintNumber = hasConfiguredSprint ? sprint.number : inferredSprintNumber;
   const sprintLengthDays = Number(settings.sprintDays ?? 10);
-  const sprintStart = sprint ? addWorkingDays(new Date(sprint.startDate), sprintOffset * sprintLengthDays, settings.workdays) : null;
-  const sprintEnd = sprint ? endOfWorkingDays(sprintStart, sprintLengthDays, settings.workdays) : null;
-  const sprintNumber = sprint ? sprint.number + sprintOffset : null;
-  const sprintLabel = sprint ? (sprintOffset === 0 ? sprint.name : `Sprint ${sprintNumber}`) : "";
+  const sprintStart = addWorkingDays(sprintAnchor, sprintOffset * sprintLengthDays, settings.workdays);
+  const sprintEnd = endOfWorkingDays(sprintStart, sprintLengthDays, settings.workdays);
+  const sprintNumber = baseSprintNumber + sprintOffset;
+  const sprintLabel = sprintOffset === 0 && hasConfiguredSprint ? sprint.name : `Sprint ${sprintNumber}`;
 
   const sprintTasks = useMemo(() => {
     if (!sprintStart || !sprintEnd) return [];
-    return flattenTasks(phases).filter((task) => {
+    return tasks.filter((task) => {
       const assignedSprint = Number.isInteger(task.plannedSprintNumber)
         ? task.plannedSprintNumber
         : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
       return assignedSprint === null ? overlapsRange(task, sprintStart, sprintEnd) : assignedSprint === sprintNumber;
     });
-  }, [phases, sprintStart, sprintEnd, sprintNumber, settings]);
+  }, [tasks, sprintStart, sprintEnd, sprintNumber, settings]);
   const delayedTasks = sprintTasks.filter(isAtRisk);
   const peopleCount = new Set(sprintTasks.flatMap(taskAssigneeIds)).size;
-
-  if (!sprint) {
-    return <EmptyState icon={Target} title="No active sprint" />;
-  }
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">

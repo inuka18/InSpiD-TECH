@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { fetchSchedulePhases } from "../services/schedulePhasesService";
 import { applyCriticalPath } from "../features/schedule/lib/criticalPath";
+import { useScheduleHistory } from "../features/schedule/context/ScheduleHistoryContext";
 
 export function useSchedulePhases(projectId) {
+  const { refreshToken } = useScheduleHistory();
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -39,7 +41,7 @@ export function useSchedulePhases(projectId) {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, refreshToken]);
 
   return { data, loading, error };
 }

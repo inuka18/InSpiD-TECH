@@ -8,6 +8,7 @@ import {
   addDays,
   isSameDay,
   formatShortDate,
+  taskBurndownPoints,
   TODAY,
 } from "../lib/scheduleUtils";
 import { cn } from "../../../lib/utils";
@@ -66,12 +67,13 @@ export function BurndownChart({ tasks, rangeStart, rangeEnd, onSelectDay, highli
     .filter(Boolean)
     .join(" ");
 
-  const totalPoints = tasks.reduce((sum, task) => sum + (task.storyPoints || 0), 0);
+  const totalPoints = tasks.reduce((sum, task) => sum + taskBurndownPoints(task), 0);
+  const unitLabel = tasks.some((task) => !(Number(task.storyPoints) > 0)) ? "effort pts" : "pts";
   let varianceText = "No data yet, this window has not started.";
   let projectedText = "N/A";
   if (latest) {
     const difference = Math.round((latest.actual - latest.planned) * 10) / 10;
-    varianceText = difference > 0.5 ? `+${difference} pts behind plan` : difference < -0.5 ? `${Math.abs(difference)} pts ahead of plan` : "On track";
+    varianceText = difference > 0.5 ? `+${difference} ${unitLabel} behind plan` : difference < -0.5 ? `${Math.abs(difference)} ${unitLabel} ahead of plan` : "On track";
     const daysElapsed = Math.max(latest.index, 1);
     const burned = totalPoints - latest.actual;
     const velocity = burned / daysElapsed;

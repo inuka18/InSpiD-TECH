@@ -7,7 +7,6 @@ import {
   DialogTitle,
   DialogDescription,
 } from "../../../components/ui/dialog";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
@@ -15,6 +14,7 @@ import { flattenTasks, statusBadgeVariant, statusLabel, TODAY, taskAssigneeIds }
 import { getLeaveHours, getLeaveLabel, previewLeaveImpact } from "../lib/leaveAutomation";
 import { useWorkCalendar } from "../context/WorkCalendarContext";
 import { cn } from "../../../lib/utils";
+import { ResourceAvatar } from "./ResourceAvatar";
 
 const CAPACITY_VARIANT = {
   "Over-allocated": "danger",
@@ -67,15 +67,7 @@ export function ResourceProfileModal({ capacity, phases, capacityRecords = [], o
       <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <Avatar className="h-11 w-11">
-              <AvatarFallback>
-                {capacity.name
-                  .split(" ")
-                  .map((p) => p[0])
-                  .join("")
-                  .toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
+            <ResourceAvatar member={capacity} avatarClassName="h-11 w-11" />
             <div>
               <DialogTitle>{capacity.name}</DialogTitle>
               <DialogDescription>{capacity.role}</DialogDescription>

@@ -8,7 +8,7 @@ import { cn } from "../../../lib/utils";
 // Component 3: a Kanban card only ever needs a drop *target column*, not
 // a precise pixel position, so the simpler native API is the right tool
 // here.
-export function KanbanColumn({ status, label, tasks, draggedTaskId, canDrag, onSelectTask, onDrop, onDragStart, onDragEnd }) {
+export function KanbanColumn({ status, label, tasks, team = [], draggedTaskId, canDrag, onSelectTask, onDrop, onDragStart, onDragEnd }) {
   const [isOver, setIsOver] = useState(false);
 
   return (
@@ -44,6 +44,7 @@ export function KanbanColumn({ status, label, tasks, draggedTaskId, canDrag, onS
             <KanbanTaskCard
               key={task.id}
               task={task}
+              team={team}
               draggable={canDrag(task)}
               isDragging={draggedTaskId === task.id}
               onClick={() => onSelectTask(task)}

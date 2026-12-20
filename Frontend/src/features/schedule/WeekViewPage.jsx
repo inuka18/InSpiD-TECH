@@ -15,6 +15,8 @@ import { getTeamMemberById } from "../../data/mockTeam";
 import { Avatar, AvatarFallback } from "../../components/ui/avatar";
 import { Badge } from "../../components/ui/badge";
 import { isLate, isSameDay, statusLabel } from "./lib/scheduleUtils";
+import { useTeam } from "../../hooks/useTeam";
+import { ResourceAvatar } from "./components/ResourceAvatar";
 import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";
@@ -34,17 +36,19 @@ import {
 } from "./lib/scheduleUtils";
 
 export function WeekViewPage() {
-  const { activeProject, activeProjectId } = useScheduleView();
+  const { activeProjectId } = useScheduleView();
   const navigate = useNavigate();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { data: capacity } = useResourceCapacity(activeProjectId);
+  const { data: projectTeam = [] } = useTeam(activeProjectId);
+  const teamById = useMemo(() => new Map(projectTeam.map((person) => [String(person.id), person])), [projectTeam]);
   const { settings: workCalendar } = useWorkCalendar();
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedTask, setSelectedTask] = useState(null);
   const [compareOpen, setCompareOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const baseWeekStart = startOfWeek(activeProject?.activeSprint?.startDate ?? TODAY);
+  const baseWeekStart = startOfWeek(TODAY);
   const weekStart = addDays(baseWeekStart, weekOffset * 7);
   const weekEnd = endOfDay(addDays(weekStart, 6));
   const isCurrentWeek = weekStart <= TODAY && weekEnd >= TODAY;
@@ -148,7 +152,7 @@ export function WeekViewPage() {
               <CardTitle className="text-base">Weekly Gantt plan</CardTitle>
             </CardHeader>
             <CardContent>
-              <GanttChart phases={phases} rangeStart={weekStart} rangeEnd={weekEnd} onSelectTask={setSelectedTask} />
+              <GanttChart phases={phases} rangeStart={weekStart} rangeEnd={weekEnd} onSelectTask={setSelectedTask} projectId={activeProjectId} />
             </CardContent>
           </Card>
         )}
@@ -182,7 +186,7 @@ export function WeekViewPage() {
               <CardContent className="divide-y divide-border p-0">
                 {leaveAssignments.map(({ resource, date, tasks }) => (
                   <div key={`${resource.id}-${date.toISOString()}`} className="flex flex-wrap items-start gap-3 px-4 py-3">
-                    <Avatar className="h-8 w-8 shrink-0 text-[10px]"><AvatarFallback>{resource.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</AvatarFallback></Avatar>
+                    <ResourceAvatar member={resource} avatarClassName="h-8 w-8 shrink-0 text-[10px]" />
                     <div className="min-w-36 flex-1">
                       <p className="text-sm font-medium text-foreground">{resource.name}</p>
                       <p className="text-xs text-muted-foreground">{date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · {resource.role} · {resource.leaveType ? `${resource.leaveType} leave` : "On leave"}</p>
@@ -213,7 +217,7 @@ export function WeekViewPage() {
                           {tasks.length === 0 ? (
                             <p className="rounded-lg border border-dashed border-border px-2 py-5 text-center text-xs text-muted-foreground">No scheduled work</p>
                           ) : tasks.slice(0, 4).map((task) => {
-                            const assignees = taskAssigneeIds(task).map(getTeamMemberById).filter(Boolean);
+                            const assignees = taskAssigneeIds(task).map((id) => teamById.get(String(id)) ?? getTeamMemberById(id)).filter(Boolean);
                             const assigneeNames = assignees.map((person) => person.name).join(", ") || "Unassigned";
                             const progress = Math.min(100, Math.max(0, task.progress ?? 0));
                             const late = isLate(task);
@@ -231,7 +235,7 @@ export function WeekViewPage() {
                                 <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${statusDot}`} style={{ width: `${progress}%` }} /></div>
                                 <div className="mt-2 flex min-w-0 items-center gap-2 border-t border-border/70 pt-2" aria-label={`Assigned to ${assigneeNames}`}>
                                   <div className="flex shrink-0 items-center -space-x-1.5">
-                                    {assignees.slice(0, 2).map((person) => <Avatar key={person.id} title={person.name} className="h-5 w-5 border-2 border-card text-[7px]"><AvatarFallback className="bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">{person.initials ?? person.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</AvatarFallback></Avatar>)}
+                                    {assignees.slice(0, 2).map((person) => <ResourceAvatar key={person.id} member={person} className="z-10" avatarClassName="h-5 w-5 border-2 border-card text-[7px]" />)}
                                     {assignees.length > 2 && <span className="z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-[8px] font-semibold text-muted-foreground" title={assignees.slice(2).map((person) => person.name).join(", ")}>+{assignees.length - 2}</span>}
                                     {assignees.length === 0 && <Avatar title="Unassigned" className="h-5 w-5 border-2 border-card text-[7px]"><AvatarFallback className="bg-muted text-muted-foreground">—</AvatarFallback></Avatar>}
                                   </div>
