@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Maximize2, Minimize2, GanttChartSquare, Diamond, Circle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Maximize2, Minimize2, GanttChartSquare, Diamond, Circle, GitBranch } from "lucide-react";
 import { createPortal } from "react-dom";
 import { TaskBar } from "./TaskBar";
 import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
@@ -16,6 +16,8 @@ import { cn } from "../../../lib/utils";
 import { useWorkCalendar, workingDaysBetween } from "../context/WorkCalendarContext";
 import { getTaskEffortMinutes } from "../lib/requirementPlanner";
 import { updateScheduleTask } from "../../../services/schedulePhasesService";
+import { fetchProjectTeam } from "../../../services/teamService";
+import { ResourceAvatar } from "./ResourceAvatar";
 
 const HEADER_H = 48;
 const PHASE_H  = 32;
@@ -43,15 +45,17 @@ const STATUS_TEXT = {
   done:           "Done",
 };
 
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
-
 function getTaskDateRange(tasks) {
   return {
     start: new Date(Math.min(...tasks.map((task) => new Date(task.start).getTime()))),
     end: new Date(Math.max(...tasks.map((task) => new Date(task.end).getTime()))),
   };
+}
+
+function dependencyTaskId(dependency) {
+  return typeof dependency === "string"
+    ? dependency
+    : dependency?.id ?? dependency?.taskId ?? dependency?.predecessorId ?? "";
 }
 
 // Smart ticks: day labels when pxPerDay >= 20, week otherwise for percentage mode
@@ -133,7 +137,8 @@ function StatusDot({ task, isPM, onChangeStatus }) {
 function GanttBody({
   flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
   rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
-  dependencyLines, onSelectTask, onSelectResource, capacity, isPM,
+  dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM,
+  teamById,
   handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
   workCalendar,
   fullscreen = false,
@@ -203,9 +208,15 @@ function GanttBody({
           }
 
           const { task, num } = row;
-          const assignee       = getTeamMemberById(task.assigneeId);
-          const assignees      = (task.assigneeIds?.length ? task.assigneeIds : task.assigneeId ? [task.assigneeId] : []).map(getTeamMemberById).filter(Boolean);
-          const resourceRecord  = capacity?.find((c) => c.memberId === task.assigneeId);
+          const relations = dependencyRelations.get(task.id) ?? { predecessors: [], successors: [] };
+          const relationTitle = [
+            relations.predecessors.length ? `Predecessors: ${relations.predecessors.map((item) => item.name).join(", ")}` : "",
+            relations.successors.length ? `Successors: ${relations.successors.map((item) => item.name).join(", ")}` : "",
+          ].filter(Boolean).join(" · ");
+          const assignedIds = task.assigneeIds?.length ? task.assigneeIds : task.assigneeId ? [task.assigneeId] : [];
+          const assignees = assignedIds.map((id) => teamById.get(String(id)) ?? getTeamMemberById(id)).filter(Boolean);
+          const assignee = assignees[0];
+          const resourceRecord = capacity?.find((c) => String(c.memberId) === String(task.assigneeId));
           const isEven          = idx % 2 === 0;
           const effortMinutes = task.durationMinutes ?? workingDaysBetween(task.start, task.end, workCalendar.workdays) * workCalendar.hoursPerDay * 60;
           const dur             = Math.max(1, Math.ceil(effortMinutes / (workCalendar.hoursPerDay * 60)));
@@ -235,6 +246,7 @@ function GanttBody({
                   {task.milestone ? <Diamond className="h-3.5 w-3.5 fill-amber-500 text-amber-600" /> : <Circle className="h-2.5 w-2.5 text-muted-foreground/55" />}
                 </button>}
                 {task.critical && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" title="Critical" />}
+                {(relations.predecessors.length > 0 || relations.successors.length > 0) && <span className="flex shrink-0 items-center gap-0.5 rounded bg-violet-100 px-1 text-violet-700 dark:bg-violet-950 dark:text-violet-300" title={relationTitle} aria-label={relationTitle}><GitBranch className="h-3 w-3" /><span className="text-[8px] font-semibold tabular-nums">{relations.predecessors.length + relations.successors.length}</span></span>}
                 <div className="min-w-0 flex-1">
                 <span className={cn("block truncate text-[11px] font-semibold leading-tight", isTaskLate ? "text-red-600 dark:text-red-400" : "text-foreground")} title={task.name}>{task.name}</span>
                   <span className="mt-1 block truncate font-mono text-[9px] leading-tight text-muted-foreground" title={task.id}>{task.id}</span>
@@ -261,13 +273,13 @@ function GanttBody({
                     className="flex min-w-0 items-center gap-2 truncate rounded px-0.5 outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
                     title={`View ${assignee?.name ?? "assignee"}`}
                   >
-                    <div className="flex shrink-0 items-center -space-x-2">{assignees.slice(0, 2).map((person) => <Avatar key={person.id} title={person.name} className="h-6 w-6 border-2 border-card text-[8px] shadow-sm ring-1 ring-border/50 xl:h-7 xl:w-7"><AvatarFallback className="bg-primary/10 text-primary">{person.initials ?? initialsFor(person.name)}</AvatarFallback></Avatar>)}{assignees.length > 2 && <span className="z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-[8px] font-semibold text-muted-foreground xl:h-6 xl:w-6" title={assignees.slice(2).map((person) => person.name).join(", ")}>+{assignees.length - 2}</span>}{assignees.length === 0 && <Avatar className="h-6 w-6 border-2 border-card text-[8px] shadow-sm xl:h-7 xl:w-7"><AvatarFallback className="bg-muted text-muted-foreground">?</AvatarFallback></Avatar>}</div>
-                    <span className="hidden truncate text-[10px] text-muted-foreground lg:inline">{assignees.map((person) => person.name).join(", ") || "Unassigned"}</span>
+                    <div className="flex shrink-0 items-center -space-x-2">{assignees.slice(0, 2).map((person) => <ResourceAvatar key={person.id} member={person} className="z-10" avatarClassName="h-6 w-6 border-2 border-card text-[8px] shadow-sm ring-1 ring-border/50 xl:h-7 xl:w-7" />)}{assignees.length > 2 && <span className="z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-[8px] font-semibold text-muted-foreground xl:h-6 xl:w-6" title={assignees.slice(2).map((person) => person.name).join(", ")}>+{assignees.length - 2}</span>}{assignees.length === 0 && <Avatar className="h-6 w-6 border-2 border-card text-[8px] shadow-sm xl:h-7 xl:w-7"><AvatarFallback className="bg-muted text-muted-foreground">?</AvatarFallback></Avatar>}</div>
+                    <span className="min-w-0 truncate text-[10px] text-muted-foreground">{assignees.map((person) => person.name).join(", ") || "Unassigned"}</span>
                   </button>
                 ) : (
                   <>
-                    <div className="flex shrink-0 items-center -space-x-2">{assignees.slice(0, 2).map((person) => <Avatar key={person.id} title={person.name} className="h-6 w-6 border-2 border-card text-[8px] shadow-sm ring-1 ring-border/50 xl:h-7 xl:w-7"><AvatarFallback className="bg-primary/10 text-primary">{person.initials ?? initialsFor(person.name)}</AvatarFallback></Avatar>)}{assignees.length > 2 && <span className="z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-[8px] font-semibold text-muted-foreground xl:h-6 xl:w-6" title={assignees.slice(2).map((person) => person.name).join(", ")}>+{assignees.length - 2}</span>}{assignees.length === 0 && <Avatar className="h-6 w-6 border-2 border-card text-[8px] shadow-sm xl:h-7 xl:w-7"><AvatarFallback className="bg-muted text-muted-foreground">?</AvatarFallback></Avatar>}</div>
-                  <span className="hidden truncate text-[10px] text-muted-foreground lg:inline">{assignees.map((person) => person.name).join(", ") || "Unassigned"}</span>
+                    <div className="flex shrink-0 items-center -space-x-2">{assignees.slice(0, 2).map((person) => <ResourceAvatar key={person.id} member={person} className="z-10" avatarClassName="h-6 w-6 border-2 border-card text-[8px] shadow-sm ring-1 ring-border/50 xl:h-7 xl:w-7" />)}{assignees.length > 2 && <span className="z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-[8px] font-semibold text-muted-foreground xl:h-6 xl:w-6" title={assignees.slice(2).map((person) => person.name).join(", ")}>+{assignees.length - 2}</span>}{assignees.length === 0 && <Avatar className="h-6 w-6 border-2 border-card text-[8px] shadow-sm xl:h-7 xl:w-7"><AvatarFallback className="bg-muted text-muted-foreground">?</AvatarFallback></Avatar>}</div>
+                  <span className="min-w-0 truncate text-[10px] text-muted-foreground">{assignees.map((person) => person.name).join(", ") || "Unassigned"}</span>
                   </>
                 )}
               </div>
@@ -338,7 +350,7 @@ function GanttBody({
             >
               <defs>
                 <marker id="gantt-dep-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0,0 L8,4 L0,8 Z" className="fill-muted-foreground/70" />
+                  <path d="M0,0 L8,4 L0,8 Z" className="fill-violet-600 dark:fill-violet-400" />
                 </marker>
               </defs>
               {dependencyLines.map((line) => (
@@ -346,8 +358,8 @@ function GanttBody({
                   key={line.key}
                   d={`M${line.x1},${line.y1} C${(line.x1 + line.x2) / 2},${line.y1} ${(line.x1 + line.x2) / 2},${line.y2} ${line.x2},${line.y2}`}
                   fill="none"
-                  className="stroke-muted-foreground/60"
-                  strokeWidth={1.5}
+                  className="stroke-violet-600 dark:stroke-violet-400"
+                  strokeWidth={2.25}
                   vectorEffect="non-scaling-stroke"
                   markerEnd="url(#gantt-dep-arrow)"
                 />
@@ -443,11 +455,34 @@ function FullscreenGantt({ onClose, children }) {
 // ── Main export ───────────────────────────────────────────────────────────────
 export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelectResource, capacity, pxPerDay, isPM = true, groupByRequirement = false, groupByPhaseRequirement = false, projectId }) {
   const { settings: workCalendar } = useWorkCalendar();
+  const [projectTeam, setProjectTeam] = useState([]);
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [renderTick, bump]        = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const forceRender = () => bump((n) => n + 1);
   const { pushHistory, refreshSchedule } = useScheduleHistory();
+  useEffect(() => {
+    let cancelled = false;
+    fetchProjectTeam(projectId)
+      .then((team) => { if (!cancelled) setProjectTeam(team); })
+      .catch(() => { if (!cancelled) setProjectTeam([]); });
+    return () => { cancelled = true; };
+  }, [projectId]);
+  const teamById = useMemo(() => new Map(projectTeam.map((member) => [String(member.id), member])), [projectTeam]);
+  const allTasks = useMemo(() => phases.flatMap((phase) => phase.tasks ?? []), [phases]);
+  const taskById = useMemo(() => new Map(allTasks.map((task) => [task.id, task])), [allTasks]);
+  const dependencyRelations = useMemo(() => {
+    const relations = new Map(allTasks.map((task) => [task.id, { predecessors: [], successors: [] }]));
+    allTasks.forEach((task) => {
+      (task.dependencies ?? []).map(dependencyTaskId).filter(Boolean).forEach((predecessorId) => {
+        const predecessor = taskById.get(predecessorId);
+        if (!predecessor) return;
+        relations.get(task.id)?.predecessors.push(predecessor);
+        relations.get(predecessorId)?.successors.push(task);
+      });
+    });
+    return relations;
+  }, [allTasks, taskById]);
   const requirementTitles = useMemo(() => new Map(getRequirementsForProject(projectId ?? phases[0]?.projectId).map((item) => [item.id, item.title])), [phases, projectId]);
   const requirementTitleFor = (requirementId, tasks) => {
     if (!requirementId || requirementId === "unlinked") return "Tasks not linked to a requirement yet";
@@ -528,8 +563,8 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
 
   const dependencyLines = [];
   rowMeta.forEach((toPos, taskId) => {
-    const task = visiblePhases.flatMap((p) => p.tasks).find((t) => t.id === taskId);
-    task?.dependencies?.forEach((depId) => {
+    const task = taskById.get(taskId);
+    (task?.dependencies ?? []).map(dependencyTaskId).filter(Boolean).forEach((depId) => {
       const fromPos = rowMeta.get(depId);
       if (fromPos) dependencyLines.push({ key: `${depId}->${taskId}`, x1: fromPos.x2, y1: fromPos.y, x2: toPos.x1, y2: toPos.y });
     });
@@ -640,7 +675,8 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const bodyProps = {
     flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
     rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
-    dependencyLines, onSelectTask, onSelectResource, capacity, isPM,
+    dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM,
+    teamById,
     handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
     workCalendar,
   };
@@ -659,6 +695,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#b7791f]" />Review</span>
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#2e8067]" />Done</span>
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#c74848]" />Late</span>
+          <span className="flex items-center gap-1"><i className="w-4 border-t-2 border-violet-600 dark:border-violet-400" />Predecessor → successor</span>
         </div>
         <button
           type="button"

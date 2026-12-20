@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Users2, X, PlaneTakeoff, UserPlus } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Badge } from "../../../components/ui/badge";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
+import { ResourceAvatar } from "./ResourceAvatar";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { ResourceProfileModal } from "./ResourceProfileModal";
 import { VarianceDrillDownModal } from "./VarianceDrillDownModal";
@@ -25,10 +25,6 @@ const CAPACITY_VARIANT = {
 };
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const TODAY_DOW = TODAY.getDay();
-
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
 
 // The docked side drawer for team resources: same mechanism as
 // InsightsDrawer (a flex sibling of the main content area, closed by
@@ -85,9 +81,7 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
                     onClick={() => setSelectedCapacity(c)}
                     className="flex w-full items-start gap-3 text-left"
                   >
-                    <Avatar className="h-9 w-9 shrink-0 text-xs">
-                      <AvatarFallback>{initialsFor(c.name)}</AvatarFallback>
-                    </Avatar>
+                    <ResourceAvatar member={c} avatarClassName="h-9 w-9 shrink-0 text-xs" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{c.name}</p>

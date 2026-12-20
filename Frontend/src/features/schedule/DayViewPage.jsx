@@ -19,6 +19,8 @@ import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";
 import { getTeamMemberById } from "../../data/mockTeam";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
+import { useTeam } from "../../hooks/useTeam";
+import { ResourceAvatar } from "./components/ResourceAvatar";
 import {
   flattenTasks,
   isTaskActiveOn,
@@ -34,15 +36,13 @@ import {
   taskAssigneeIds,
 } from "./lib/scheduleUtils";
 
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
-
 export function DayViewPage() {
   const { activeProjectId } = useScheduleView();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { settings: workCalendar } = useWorkCalendar();
   const { data: capacity } = useResourceCapacity(activeProjectId);
+  const { data: projectTeam = [] } = useTeam(activeProjectId);
+  const teamById = useMemo(() => new Map(projectTeam.map((person) => [String(person.id), person])), [projectTeam]);
   const [viewDate, setViewDate] = useState(() => new Date(TODAY));
   const [selectedTask, setSelectedTask] = useState(null);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -156,7 +156,7 @@ export function DayViewPage() {
                 <span>Assigned people</span>
               </div>
               {dayTasks.map((task) => {
-              const assignees = taskAssigneeIds(task).map(getTeamMemberById).filter(Boolean);
+              const assignees = taskAssigneeIds(task).map((id) => teamById.get(String(id)) ?? getTeamMemberById(id)).filter(Boolean);
               const assignee = assignees[0];
               return (
                 <button
@@ -166,9 +166,7 @@ export function DayViewPage() {
                 >
                   <div className="flex shrink-0 -space-x-2 sm:col-start-2 sm:row-start-1" title={assignees.map((person) => person.name).join(", ") || "Unassigned"}>
                     {assignees.length > 0 ? assignees.slice(0, 3).map((person) => (
-                      <Avatar key={person.id} className="h-8 w-8 border-2 border-background text-[10px]">
-                        <AvatarFallback>{initialsFor(person.name)}</AvatarFallback>
-                      </Avatar>
+                      <ResourceAvatar key={person.id} member={person} className="z-10" avatarClassName="h-8 w-8 border-2 border-background text-[10px]" />
                     )) : (
                       <Avatar className="h-8 w-8 text-[10px]"><AvatarFallback>?</AvatarFallback></Avatar>
                     )}
@@ -213,9 +211,7 @@ export function DayViewPage() {
                   || (task.reallocatedFrom === c.name && task.leaveDate && isSameDay(task.leaveDate, viewDate))
                 );
                 return <li key={c.id} className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3">
-                  <Avatar className="h-8 w-8 shrink-0 text-[10px]">
-                    <AvatarFallback>{initialsFor(c.name)}</AvatarFallback>
-                  </Avatar>
+                  <ResourceAvatar member={c} avatarClassName="h-8 w-8 shrink-0 text-[10px]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
                     <p className="text-xs text-muted-foreground">{c.role}</p>

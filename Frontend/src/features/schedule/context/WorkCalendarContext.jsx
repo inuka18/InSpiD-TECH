@@ -9,6 +9,7 @@ const DEFAULT_WORK_CALENDAR = {
   sprintDays: 10,
   firstSprintNumber: 1,
   projectStart: null,
+  specialHolidays: [],
 };
 
 const WorkCalendarContext = createContext(null);
@@ -39,6 +40,7 @@ export function WorkCalendarProvider({ children, projectId }) {
           ...DEFAULT_WORK_CALENDAR,
           ...result,
           workdays: result.workdays ?? DEFAULT_WORK_CALENDAR.workdays,
+          specialHolidays: result.specialHolidays ?? [],
         });
       })
       .catch((error) => {
@@ -67,6 +69,7 @@ export function WorkCalendarProvider({ children, projectId }) {
       sprintDays: Number(next.sprintDays),
       ...(next.projectStart ? { projectStart: next.projectStart } : {}),
       firstSprintNumber: Number(next.firstSprintNumber ?? 1),
+      specialHolidays: next.specialHolidays ?? [],
     };
 
     setSaving(true);
@@ -82,6 +85,7 @@ export function WorkCalendarProvider({ children, projectId }) {
         ...DEFAULT_WORK_CALENDAR,
         ...saved,
         workdays: saved.workdays ?? payload.workdays,
+        specialHolidays: saved.specialHolidays ?? payload.specialHolidays,
       });
 
       return true;

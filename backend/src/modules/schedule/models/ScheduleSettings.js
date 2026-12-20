@@ -9,6 +9,7 @@ const scheduleSettingsSchema = new mongoose.Schema({
   sprintDays: { type: Number, min: 1, max: 60, default: 10 },
   projectStart: { type: Date, default: null },
   firstSprintNumber: { type: Number, min: 1, default: 1 },
+  specialHolidays: { type: [{ date: { type: Date, required: true }, name: { type: String, required: true, trim: true, maxlength: 80 } }], default: [] },
 }, { timestamps: true, collection: 'schedule_settings' });
 
 module.exports = { ScheduleSettings: mongoose.models.ScheduleSettings || mongoose.model('ScheduleSettings', scheduleSettingsSchema) };

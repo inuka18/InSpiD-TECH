@@ -37,7 +37,7 @@ async function connectDb() {
       await ScheduleSettings.bulkWrite(projects.map(({ projectId }) => ({
         updateOne: {
           filter: { projectId },
-          update: { $setOnInsert: { projectId, workdays: [1, 2, 3, 4, 5], hoursPerDay: 8, startHour: 9, sprintDays: 10, firstSprintNumber: 1 } },
+          update: { $setOnInsert: { projectId, workdays: [1, 2, 3, 4, 5], hoursPerDay: 8, startHour: 9, sprintDays: 10, firstSprintNumber: 1, specialHolidays: [] } },
           upsert: true,
         },
       })));

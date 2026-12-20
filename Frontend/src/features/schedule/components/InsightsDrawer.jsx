@@ -1,9 +1,9 @@
 import { BarChart3, X } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Badge } from "../../../components/ui/badge";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
 import { BurndownChart } from "./BurndownChart";
 import { getTeamMemberById } from "../../../data/mockTeam";
+import { ResourceAvatar } from "./ResourceAvatar";
 import {
   isTaskActiveOn,
   varianceDays,
@@ -15,10 +15,6 @@ import {
   addDays,
 } from "../lib/scheduleUtils";
 import { cn } from "../../../lib/utils";
-
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
 
 // Shared insights content for Week/Sprint. It can still render as the old
 // docked side drawer, but the embedded mode is used when the page wants
@@ -185,9 +181,7 @@ export function InsightsDrawer({
                         onClick={() => onSelectTask?.(task)}
                         className="flex w-full items-start gap-2 rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
                       >
-                        <Avatar className="h-6 w-6 shrink-0 text-[9px]">
-                          <AvatarFallback>{assignee ? initialsFor(assignee.name) : "?"}</AvatarFallback>
-                        </Avatar>
+                        {assignee ? <ResourceAvatar member={assignee} avatarClassName="h-6 w-6 shrink-0 text-[9px]" /> : <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] text-muted-foreground">?</span>}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-medium text-foreground">{task.name}</p>
                           <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
