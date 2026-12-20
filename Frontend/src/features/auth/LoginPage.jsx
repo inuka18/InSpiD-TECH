@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ShieldCheck, User, ArrowRight, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -156,6 +156,9 @@ export function LoginPage() {
           </div>
           <p className="mt-3 text-center text-xs text-muted-foreground">
             The buttons only fill in the email. Use the demo password from your own setup.
+          </p>
+          <p className="mt-5 text-center text-sm text-muted-foreground">
+            New to InSpiD-TECH? <Link to="/signup" className="font-medium text-primary underline-offset-4 hover:underline">Create an account</Link>
           </p>
         </div>
       </div>

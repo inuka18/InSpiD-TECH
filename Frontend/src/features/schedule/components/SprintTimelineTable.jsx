@@ -1,78 +1,10 @@
 import { useMemo } from "react";
 import { CheckCircle2, AlertTriangle, TrendingUp } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../../../components/ui/card";
-import { overlapsRange, isAtRisk, varianceDays, formatShortDate, addDays, daysBetween } from "../lib/scheduleUtils";
+import { isAtRisk, varianceDays, formatShortDate, daysBetween } from "../lib/scheduleUtils";
 import { cn } from "../../../lib/utils";
 import { useWorkCalendar } from "../context/WorkCalendarContext";
-
-function buildAllSprints(tasks, activeSprint, sprintLength) {
-  if (tasks.length === 0) return [];
-
-  const projectStart = activeSprint?.startDate
-    ? new Date(activeSprint.startDate)
-    : new Date(Math.min(...tasks.map((t) => new Date(t.baselineStart))));
-  const projectEnd   = new Date(Math.max(...tasks.map((t) => new Date(t.end))));
-
-  const sprints = [];
-  let cur = new Date(projectStart);
-  cur.setHours(9, 0, 0, 0);
-  let idx = activeSprint?.number ?? 1;
-
-  while (cur <= projectEnd) {
-    const start = new Date(cur);
-    const end   = new Date(addDays(cur, sprintLength - 1));
-    end.setHours(18, 0, 0, 0);
-
-    const isActive = activeSprint ? idx === activeSprint.number : false;
-    const label = isActive ? activeSprint.name : `Sprint ${idx}`;
-
-    const sprintTasks = tasks.filter((task) => {
-      const assignedSprint = Number.isInteger(task.plannedSprintNumber)
-        ? task.plannedSprintNumber
-        : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
-      return assignedSprint === null ? overlapsRange(task, start, end) : assignedSprint === idx;
-    });
-    const delayed     = sprintTasks.filter(isAtRisk);
-    const onTrack     = sprintTasks.filter((t) => !isAtRisk(t));
-    const totalSlip   = delayed.reduce((s, t) => s + Math.max(0, varianceDays(t)), 0);
-
-    const actualEnd = sprintTasks.length > 0
-      ? new Date(Math.max(...sprintTasks.map((t) => new Date(t.end))))
-      : end;
-
-    const sprintVariance = daysBetween(end, actualEnd);
-
-    const health = delayed.length === 0
-      ? "on-track"
-      : delayed.length <= Math.ceil(sprintTasks.length / 3)
-      ? "at-risk"
-      : "delayed";
-
-    sprints.push({
-      id: `sprint-${idx}`,
-      label,
-      isActive,
-      number: idx,
-      start,
-      end,
-      actualEnd,
-      sprintVariance,
-      total:    sprintTasks.length,
-      onTrack:  onTrack.length,
-      delayed:  delayed.length,
-      totalSlip,
-      health,
-      avgProgress: sprintTasks.length
-        ? Math.round(sprintTasks.reduce((s, t) => s + t.progress, 0) / sprintTasks.length)
-        : 0,
-    });
-
-    cur = addDays(cur, sprintLength);
-    idx++;
-  }
-
-  return sprints;
-}
+import { buildProjectSprints } from "../lib/projectSprints";
 
 function HealthBadge({ health }) {
   if (health === "on-track") return (
@@ -94,8 +26,25 @@ function HealthBadge({ health }) {
 
 export function SprintTimelineTable({ tasks = [], activeSprint }) {
   const { settings } = useWorkCalendar();
-  const sprintLength = Number(settings.sprintDays ?? 10);
-  const sprints = useMemo(() => buildAllSprints(tasks, activeSprint, sprintLength), [tasks, activeSprint, sprintLength]);
+  const sprints = useMemo(() => buildProjectSprints(tasks, activeSprint, settings).map((sprint) => {
+    const delayedTasks = sprint.tasks.filter(isAtRisk);
+    const onTrackTasks = sprint.tasks.filter((task) => !isAtRisk(task));
+    const actualEnd = new Date(Math.max(...sprint.tasks.map((task) => new Date(task.end).getTime())));
+    const sprintVariance = daysBetween(sprint.end, actualEnd);
+    return {
+      ...sprint,
+      actualEnd,
+      sprintVariance,
+      total: sprint.tasks.length,
+      onTrack: onTrackTasks.length,
+      delayed: delayedTasks.length,
+      totalSlip: delayedTasks.reduce((sum, task) => sum + Math.max(0, varianceDays(task)), 0),
+      health: delayedTasks.length === 0
+        ? "on-track"
+        : delayedTasks.length <= Math.ceil(sprint.tasks.length / 3) ? "at-risk" : "delayed",
+      avgProgress: Math.round(sprint.tasks.reduce((sum, task) => sum + (task.progress || 0), 0) / sprint.tasks.length),
+    };
+  }), [tasks, activeSprint, settings]);
 
   if (sprints.length === 0) return null;
 

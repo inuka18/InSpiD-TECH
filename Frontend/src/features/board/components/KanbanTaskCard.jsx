@@ -2,18 +2,17 @@ import { Flag } from "lucide-react";
 import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
 import { Badge } from "../../../components/ui/badge";
 import { getTeamMemberById } from "../../../data/mockTeam";
-import { causeStyle } from "../../../lib/taskStatus";
+import { causeStyle, taskAssigneeIds } from "../../../lib/taskStatus";
 import { cn } from "../../../lib/utils";
-
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
+import { ResourceAvatar } from "../../../components/common/ResourceAvatar";
 
 // One card on the Kanban board. `draggable` is decided by the caller
 // (PM, or the current Team Member persona is the assignee), everyone
 // can still click a card open to view it, draggable or not.
 export function KanbanTaskCard({ task, team = [], draggable, isDragging, onClick, onDragStart, onDragEnd }) {
-  const assignee = team.find((member) => String(member.id) === String(task.assigneeId ?? task.assigneeIds?.[0])) ?? getTeamMemberById(task.assigneeId);
+  const assignees = taskAssigneeIds(task)
+    .map((id) => team.find((member) => String(member.id) === String(id)) ?? getTeamMemberById(id))
+    .filter(Boolean);
   const cause = task.cause ? causeStyle(task.cause.type) : null;
 
   return (
@@ -51,11 +50,14 @@ export function KanbanTaskCard({ task, team = [], draggable, isDragging, onClick
 
       <div className="flex items-center justify-between gap-2">
         <span className="truncate font-mono text-[10px] text-muted-foreground">{task.id}</span>
-        {assignee && (
-          <Avatar className="h-6 w-6 shrink-0 text-[9px]" title={assignee.name}>
-            <AvatarFallback>{initialsFor(assignee.name)}</AvatarFallback>
-          </Avatar>
-        )}
+        <div className="flex min-w-0 items-center gap-1.5" title={assignees.map((person) => person.name).join(", ") || "Unassigned"}>
+          <div className="flex shrink-0 items-center -space-x-2">
+            {assignees.slice(0, 2).map((person) => <ResourceAvatar key={person.id} member={person} className="z-10" avatarClassName="h-6 w-6 border-2 border-card text-[8px]" />)}
+            {assignees.length > 2 && <span className="z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-[8px] font-semibold text-muted-foreground">+{assignees.length - 2}</span>}
+            {assignees.length === 0 && <Avatar className="h-6 w-6 border-2 border-card text-[8px]"><AvatarFallback className="bg-muted text-muted-foreground">?</AvatarFallback></Avatar>}
+          </div>
+          <span className="min-w-0 truncate text-[10px] text-muted-foreground">{assignees.map((person) => person.name).join(", ") || "Unassigned"}</span>
+        </div>
       </div>
     </button>
   );
