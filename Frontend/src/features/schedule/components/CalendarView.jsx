@@ -6,10 +6,14 @@ import { Skeleton } from "../../../components/ui/skeleton";
 import { useSchedulePhases } from "../../../hooks/useSchedulePhases";
 import { useResourceCapacity } from "../../../hooks/useResourceCapacity";
 import { getTeamMemberById } from "../../../data/mockTeam";
-import { flattenTasks, startOfMonth, addDays, isSameDay, TODAY } from "../lib/scheduleUtils";
+import { flattenTasks, startOfMonth, addDays, isSameDay, TODAY, statusBarClass, statusLabel } from "../lib/scheduleUtils";
 import { cn } from "../../../lib/utils";
-import { useWorkCalendar, recalculateTasksForWorkCalendar } from "../context/WorkCalendarContext";
+import { addWorkingDays, addWorkingMinutes, endOfWorkingDays, normalizeWorkingStart, useWorkCalendar } from "../context/WorkCalendarContext";
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
+import { useRole, ROLES } from "../../../context/RoleContext";
+import { getTaskEffortMinutes } from "../lib/requirementPlanner";
+import { updateScheduleTask } from "../../../services/schedulePhasesService";
+
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -20,6 +24,7 @@ const LEGEND_ITEMS = [
   { label: "Milestone", swatch: "bg-amber-700", dot: true },
   { label: "Sprint", swatch: "bg-violet-600" },
   { label: "Public holiday", swatch: "bg-rose-500" },
+  { label: "Special holiday", swatch: "bg-fuchsia-500" },
   { label: "Team leave", swatch: "bg-orange-500" },
 ];
 
@@ -59,35 +64,23 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const { data: phases, loading } = useSchedulePhases(projectId);
   const { data: capacity } = useResourceCapacity(projectId);
   const navigate = useNavigate();
-  const calendarToday = projectId === "proj-inspid-platform" ? new Date() : TODAY;
-  const [monthAnchor, setMonthAnchor] = useState(() => project?.startDate ? new Date(project.startDate) : TODAY);
+  const calendarToday = TODAY;
+  const [monthAnchor, setMonthAnchor] = useState(() => new Date(TODAY));
+  const [selectedDate, setSelectedDate] = useState(null);
   const { settings, setSettings } = useWorkCalendar();
-  const { pushHistory } = useScheduleHistory();
-  const [draftWorkdays, setDraftWorkdays] = useState(settings.workdays);
-  const [draftHours, setDraftHours] = useState(String(settings.hoursPerDay));
-  const [scheduleRevision, bumpScheduleRevision] = useState(0);
+  const [holidayDate, setHolidayDate] = useState("");
+  const [holidayName, setHolidayName] = useState("");
+  const { pushHistory, refreshSchedule } = useScheduleHistory();
+  const { role } = useRole();
+  const canReschedule = role === ROLES.PM;
+
 
   useEffect(() => {
-    setDraftWorkdays(settings.workdays);
-    setDraftHours(String(settings.hoursPerDay));
-  }, [settings]);
+    setMonthAnchor(new Date(TODAY));
+  }, [projectId]);
 
-  useEffect(() => {
-    setMonthAnchor(project?.startDate ? new Date(project.startDate) : TODAY);
-  }, [projectId, project?.startDate]);
 
-  const applyWorkCalendar = () => {
-    const nextSettings = { ...settings, workdays: draftWorkdays, hoursPerDay: Number(draftHours) };
-    const snapshots = recalculateTasksForWorkCalendar(phases, settings, nextSettings);
-    pushHistory("Changed working days and hours", () => {
-      snapshots.forEach(({ task, start, end, durationMinutes }) => Object.assign(task, { start, end, durationMinutes }));
-      setSettings(settings);
-    });
-    setSettings(nextSettings);
-    bumpScheduleRevision((revision) => revision + 1);
-  };
-
-  const tasks = useMemo(() => flattenTasks(phases), [phases, scheduleRevision]);
+  const tasks = useMemo(() => flattenTasks(phases), [phases, settings]);
   const leaveByDate = useMemo(() => {
     const entries = new Map();
     const addLeave = (date, name, label) => {
@@ -111,6 +104,8 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const anchorMonth = monthAnchor.getMonth();
   const monthLabel = monthAnchor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
   const sprint = project?.activeSprint;
+  const sprintStartDate = sprint ? addWorkingDays(new Date(sprint.startDate), 0, settings.workdays) : null;
+  const sprintEndDate = sprintStartDate ? endOfWorkingDays(sprintStartDate, Number(settings.sprintDays ?? 10), settings.workdays) : null;
 
   const tasksForDay = (day) =>
     tasks.filter((t) => {
@@ -143,32 +138,47 @@ export function CalendarView({ projectId, project, onOpenDay }) {
     navigate(`/projects/${projectId}/schedule/day?date=${dateKey(day)}`);
   };
 
+  const handleTaskDrop = async (event, targetDay) => {
+    event.preventDefault();
+    const task = tasks.find((item) => item.id === event.dataTransfer.getData("text/task-id"));
+    if (!task || !canReschedule) return;
+    const originalStart = task.start;
+    const originalEnd = task.end;
+    const sourceDay = new Date(`${event.dataTransfer.getData("text/source-date")}T12:00:00`);
+    if (Number.isNaN(sourceDay.getTime()) || !settings.workdays.includes(targetDay.getDay())) return;
+    const taskStart = new Date(task.start);
+    const sourceDate = new Date(sourceDay.getFullYear(), sourceDay.getMonth(), sourceDay.getDate());
+    const startDate = new Date(taskStart.getFullYear(), taskStart.getMonth(), taskStart.getDate());
+    let workdayOffset = 0;
+    for (const cursor = new Date(startDate); cursor < sourceDate; cursor.setDate(cursor.getDate() + 1)) {
+      if (settings.workdays.includes(cursor.getDay())) workdayOffset += 1;
+    }
+    const nextStart = normalizeWorkingStart(addWorkingDays(targetDay, -workdayOffset, settings.workdays), settings);
+    if (dateKey(nextStart) === dateKey(task.start)) return;
+    task.start = nextStart.toISOString();
+    task.end = addWorkingMinutes(nextStart, getTaskEffortMinutes(task, settings), settings).toISOString();
+    try {
+      await updateScheduleTask(projectId, task.id, { start: task.start, end: task.end });
+      pushHistory(`Rescheduled "${task.name}" from calendar`, async () => {
+        await updateScheduleTask(projectId, task.id, { start: originalStart, end: originalEnd });
+        task.start = originalStart;
+        task.end = originalEnd;
+      });
+      refreshSchedule();
+    } catch (error) {
+      task.start = originalStart;
+      task.end = originalEnd;
+      refreshSchedule();
+      console.error("Could not save calendar reschedule:", error);
+    }
+  };
+
   if (loading) {
     return <Skeleton className="h-[36rem] w-full rounded-xl" />;
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">Working calendar</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Changing these settings recalculates task end dates using each task’s effort.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex gap-1" role="group" aria-label="Working days">
-            {WEEKDAY_LABELS.map((label, index) => {
-              const day = (index + 1) % 7;
-              const active = draftWorkdays.includes(day);
-              return <button key={label} type="button" aria-pressed={active} onClick={() => setDraftWorkdays((current) => active ? current.filter((value) => value !== day) : [...current, day].sort((a, b) => a - b))} className={cn("rounded-md border px-2 py-1.5 text-xs font-medium", active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground")}>{label}</button>;
-            })}
-          </div>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">Hours/day
-            <input aria-label="Working hours per day" type="number" min="1" max="24" step="0.5" value={draftHours} onChange={(event) => setDraftHours(event.target.value)} className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground" />
-          </label>
-          <Button size="sm" onClick={applyWorkCalendar} disabled={draftWorkdays.length === 0 || !Number(draftHours) || Number(draftHours) < 1 || Number(draftHours) > 24 || (draftWorkdays.length === settings.workdays.length && draftWorkdays.every((day) => settings.workdays.includes(day)) && Number(draftHours) === settings.hoursPerDay)}>Apply to schedule</Button>
-        </div>
-      </div>
-
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border pb-3">
         {LEGEND_ITEMS.map((item) => (
@@ -207,11 +217,34 @@ export function CalendarView({ projectId, project, onOpenDay }) {
           </Button>
         </div>
         <div className="flex justify-end">
-          <Button variant="outline" size="sm" onClick={() => setMonthAnchor(calendarToday)}>
+          <Button variant="outline" size="sm" onClick={() => {
+            setMonthAnchor(calendarToday);
+            setSelectedDate(dateKey(calendarToday));
+          }}>
             Today
           </Button>
         </div>
       </div>
+
+      {canReschedule && <form className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-card p-3" onSubmit={async (event) => {
+        event.preventDefault();
+        const name = holidayName.trim();
+        if (!holidayDate || !name) return;
+        const holidays = (settings.specialHolidays ?? []).filter((holiday) => dateKey(holiday.date) !== holidayDate);
+        const saved = await setSettings({ ...settings, specialHolidays: [...holidays, { date: `${holidayDate}T00:00:00.000Z`, name }] });
+        if (saved) { setHolidayDate(""); setHolidayName(""); }
+      }}>
+        <div className="mr-auto"><p className="text-sm font-semibold">Special holidays</p><p className="text-xs text-muted-foreground">Add a project holiday to mark it on this calendar.</p></div>
+        <label className="grid gap-1 text-xs text-muted-foreground">Date<input required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>
+        <label className="grid gap-1 text-xs text-muted-foreground">Holiday name<input required maxLength={80} value={holidayName} onChange={(event) => setHolidayName(event.target.value)} placeholder="Holiday name" className="h-9 w-40 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>
+        <Button type="submit" size="sm" disabled={!holidayDate || !holidayName.trim()}>Add holiday</Button>
+      </form>}
+      {(settings.specialHolidays ?? []).length > 0 && <div className="flex flex-wrap gap-2" aria-label="Configured special holidays">
+        {(settings.specialHolidays ?? []).map((holiday) => <div key={`${dateKey(holiday.date)}-${holiday.name}`} className="flex items-center gap-2 rounded-full bg-fuchsia-50 px-3 py-1 text-xs text-fuchsia-800">
+          <span>{holiday.name} · {dateKey(holiday.date)}</span>
+          {canReschedule && <button type="button" className="font-semibold" aria-label={`Remove ${holiday.name}`} onClick={() => setSettings({ ...settings, specialHolidays: settings.specialHolidays.filter((item) => item !== holiday) })}>×</button>}
+        </div>)}
+      </div>}
 
       {/* Weekday header */}
       <div className="grid grid-cols-7 border-b border-border pb-2">
@@ -233,13 +266,14 @@ export function CalendarView({ projectId, project, onOpenDay }) {
         {days.map((day, idx) => {
           const inMonth = day.getMonth() === anchorMonth;
           const today = isSameDay(day, calendarToday);
+          const selected = selectedDate === dateKey(day);
+          const specialHoliday = (settings.specialHolidays ?? []).find((holiday) => dateKey(holiday.date) === dateKey(day));
           const weekend = !settings.workdays.includes(day.getDay());
-          // Tasks remain available to derive leave and milestone indicators,
-          // but the calendar deliberately avoids rendering a task list.
-          const dayTasks = inMonth ? tasksForDay(day) : [];
+          const isWorkingDay = settings.workdays.includes(day.getDay()) && !specialHoliday;
+          const dayTasks = inMonth && isWorkingDay ? tasksForDay(day) : [];
           const milestoneCount = dayTasks.filter((task) => task.milestone).length;
-          const inSprint = sprint && day >= new Date(sprint.startDate) && day <= new Date(sprint.endDate);
-          const sprintStart = sprint && isSameDay(day, new Date(sprint.startDate));
+          const inSprint = sprint && day >= sprintStartDate && day <= sprintEndDate;
+          const sprintStart = sprint && isSameDay(day, sprintStartDate);
           const leaves = leaveByDate.get(dateKey(day)) ?? [];
 
           return (
@@ -247,13 +281,18 @@ export function CalendarView({ projectId, project, onOpenDay }) {
               key={idx}
               type="button"
               onClick={() => openDay(day)}
+              onDragOver={canReschedule && isWorkingDay ? (event) => event.preventDefault() : undefined}
+              onDrop={canReschedule && isWorkingDay ? (event) => handleTaskDrop(event, day) : undefined}
               aria-label={`Open day view for ${day.toLocaleDateString()}`}
               className={cn(
                 "min-h-[6.5rem] rounded-lg border p-2 text-left transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                 inMonth ? "border-border bg-background" : "border-border/50 bg-muted/20",
                 inMonth && weekend && "border-rose-100 bg-rose-50/70",
+                inMonth && specialHoliday && "border-rose-200 bg-rose-50/80",
+                inMonth && !isWorkingDay && "opacity-75",
                 inMonth && inSprint && "border-t-2 border-t-violet-500",
-                today && "border-2 border-blue-400 bg-background"
+                today && "border-2 border-blue-400 bg-background",
+                selected && "ring-2 ring-blue-500 ring-offset-1"
               )}
             >
               <span className={cn("text-sm font-medium", inMonth ? (weekend ? "text-rose-700" : "text-foreground") : "text-muted-foreground/50")}>
@@ -271,6 +310,9 @@ export function CalendarView({ projectId, project, onOpenDay }) {
                   {name}
                 </span>
               ))}
+              {inMonth && specialHoliday && (
+                <span className="mt-1 block truncate rounded bg-fuchsia-100 px-1.5 py-0.5 text-[10px] font-medium text-fuchsia-800" title={specialHoliday.name}>{specialHoliday.name}</span>
+              )}
 
               {inMonth && leaves.slice(0, 1).map((leave) => (
                 <span key={`${leave.name}-${leave.label}`} className="mt-1 block truncate rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800" title={`${leave.name} · ${leave.label}`}>
@@ -283,6 +325,28 @@ export function CalendarView({ projectId, project, onOpenDay }) {
                   <span className="h-2 w-2 rounded-full bg-amber-700" />
                   {milestoneCount} milestone{milestoneCount === 1 ? "" : "s"}
                 </span>
+              )}
+              {inMonth && dayTasks.length > 0 && (
+                <div className="mt-1 space-y-1">
+                  {dayTasks.slice(0, 3).map((task) => (
+                    <div
+                      key={task.id}
+                      draggable={canReschedule}
+                      onDragStart={canReschedule ? (event) => {
+                        event.stopPropagation();
+                        event.dataTransfer.setData("text/task-id", task.id);
+                        event.dataTransfer.setData("text/source-date", dateKey(day));
+                        event.dataTransfer.effectAllowed = "move";
+                      } : undefined}
+                      onClick={(event) => event.stopPropagation()}
+                      title={`${task.name} · ${statusLabel(task)} · ${canReschedule ? "Drag to reschedule" : task.id}`}
+                      className={cn("truncate rounded px-1.5 py-0.5 text-[10px] font-medium text-white", statusBarClass(task), canReschedule && "cursor-grab active:cursor-grabbing")}
+                    >
+                      {task.name}
+                    </div>
+                  ))}
+                  {dayTasks.length > 3 && <span className="block truncate px-1 text-[9px] text-muted-foreground">+{dayTasks.length - 3} more tasks</span>}
+                </div>
               )}
             </button>
           );

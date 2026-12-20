@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Users2, X, PlaneTakeoff, UserPlus } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Badge } from "../../../components/ui/badge";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
+import { ResourceAvatar } from "./ResourceAvatar";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { ResourceProfileModal } from "./ResourceProfileModal";
 import { VarianceDrillDownModal } from "./VarianceDrillDownModal";
@@ -15,6 +15,7 @@ import { TODAY } from "../lib/scheduleUtils";
 import { applyLeavePlan, getLeaveLabel } from "../lib/leaveAutomation";
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { cn } from "../../../lib/utils";
+import { useWorkCalendar } from "../context/WorkCalendarContext";
 
 const CAPACITY_VARIANT = {
   "Over-allocated": "danger",
@@ -24,10 +25,6 @@ const CAPACITY_VARIANT = {
 };
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const TODAY_DOW = TODAY.getDay();
-
-function initialsFor(name) {
-  return name.split(" ").map((p) => p[0]).join("").toUpperCase();
-}
 
 // The docked side drawer for team resources: same mechanism as
 // InsightsDrawer (a flex sibling of the main content area, closed by
@@ -41,6 +38,7 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
   const { data: fullTeam } = useTeam();
   const { allProjects, inviteMember } = useProject();
   const { pushHistory } = useScheduleHistory();
+  const { settings } = useWorkCalendar();
   const [selectedCapacity, setSelectedCapacity] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [, bump] = useState(0);
@@ -83,9 +81,7 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
                     onClick={() => setSelectedCapacity(c)}
                     className="flex w-full items-start gap-3 text-left"
                   >
-                    <Avatar className="h-9 w-9 shrink-0 text-xs">
-                      <AvatarFallback>{initialsFor(c.name)}</AvatarFallback>
-                    </Avatar>
+                    <ResourceAvatar member={c} avatarClassName="h-9 w-9 shrink-0 text-xs" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
@@ -203,6 +199,7 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
             capacity: selectedCapacity,
             phases,
             capacityRecords: capacity,
+            settings,
             ...payload,
           });
           pushHistory(`Applied ${payload.leaveType === "custom" ? `${payload.customHours}h custom` : payload.leaveType} leave for ${selectedCapacity.name}`, () => {
@@ -210,8 +207,11 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
             result.snapshots.forEach(({
               task,
               prevAssigneeId,
+              prevAssigneeIds,
               prevStart,
               prevEnd,
+              prevDurationMinutes,
+              prevOriginalAssigneeId,
               prevReplacement,
               prevReallocatedFrom,
               prevLeaveImpactHours,
@@ -220,8 +220,11 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
               prevChangeDate,
             }) => {
               task.assigneeId = prevAssigneeId;
+              task.assigneeIds = prevAssigneeIds;
               task.start = prevStart;
               task.end = prevEnd;
+              task.durationMinutes = prevDurationMinutes;
+              task.originalAssigneeId = prevOriginalAssigneeId;
               task.resourceReplacement = prevReplacement;
               task.reallocatedFrom = prevReallocatedFrom;
               task.leaveImpactHours = prevLeaveImpactHours;

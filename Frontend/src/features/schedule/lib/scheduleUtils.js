@@ -74,6 +74,15 @@ export function isSameDay(a, b) {
   return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
 }
 
+export function isOnLeaveOnDate(resource, date) {
+  const leaveStart = resource.leaveDate ? new Date(resource.leaveDate) : resource.offToday ? TODAY : null;
+  if (!leaveStart || Number.isNaN(leaveStart.getTime())) return false;
+  // returnDate is the first day back at work, so treat it as an exclusive end.
+  const leaveEnd = resource.returnDate ? startOfDay(resource.returnDate) : endOfDay(leaveStart);
+  const day = startOfDay(date).getTime();
+  return day >= startOfDay(leaveStart).getTime() && day < leaveEnd.getTime();
+}
+
 // Does a task's actual window touch a given [rangeStart, rangeEnd] span at
 // all. Used to pool tasks into the Day/Week/Sprint/Project granularity
 // levels on the Schedule Overview's variance chart.
@@ -142,8 +151,26 @@ export function startOfMonth(date) {
 // pool with staggered start/end dates, it produces a genuinely
 // continuous-looking decline instead of a flat line with one cliff at
 // the end.
+export function taskBurndownPoints(task) {
+  const storyPoints = Number(task.storyPoints);
+  if (Number.isFinite(storyPoints) && storyPoints > 0) return storyPoints;
+
+  const effortMinutes = Number(task.durationMinutes)
+    || Number(task.estimatedEffortHours) * 60
+    || Number(task.remainingDurationMinutes)
+    || 0;
+  if (effortMinutes > 0) return effortMinutes / 240;
+
+  const start = new Date(task.start);
+  const end = new Date(task.end);
+  const scheduledDays = Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())
+    ? Math.max(1, Math.ceil((end - start) / MS_PER_DAY) + 1)
+    : 1;
+  return scheduledDays * 2;
+}
+
 function remainingForTask(task, day) {
-  const pts = task.storyPoints || 0;
+  const pts = taskBurndownPoints(task);
   const taskStart = startOfDay(new Date(task.start));
   if (day < taskStart) return pts;
 
@@ -181,7 +208,7 @@ export function computeBurndownSeries(tasks, rangeStart, rangeEnd, { poolForDay 
   const start = startOfDay(rangeStart);
   const end = startOfDay(rangeEnd);
   const totalDays = Math.max(daysBetween(start, end), 1);
-  const totalPoints = tasks.reduce((sum, t) => sum + (t.storyPoints || 0), 0);
+  const totalPoints = tasks.reduce((sum, task) => sum + taskBurndownPoints(task), 0);
 
   const series = [];
   for (let i = 0; i <= totalDays; i++) {

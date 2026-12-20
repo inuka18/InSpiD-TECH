@@ -1,3 +1,5 @@
+import { buildRentEasePhases, RENT_EASE_PROJECT_ID } from "./mockRentEase";
+
 // Data model for Component 3: Schedule. Reuses the SAME task IDs as
 // mockSchedule.js (task-nc-01..18, task-mp-01..12). Every task here
 // corresponds to a real Kanban task and, where a mockGaps.js entry
@@ -19,7 +21,8 @@ const iso = (s) => s;
 // Fixed "today" for every relative calculation in this feature (Day/Week/
 // Sprint windows, on-time vs. late comparisons). Matches the date this
 // prototype's other mock data (sprints, meetings) is already anchored to.
-export const TODAY = new Date("2026-08-29T09:00:00+05:30");
+export const TODAY = new Date();
+TODAY.setHours(9, 0, 0, 0);
 
 export const PHASE_NAMES = ["Discovery & Requirements", "Design & Architecture", "Development", "Launch"];
 
@@ -715,7 +718,10 @@ export const mockSchedulePhases = [
   },
 ];
 
+const rentEasePhases = buildRentEasePhases();
+
 export function getPhasesForProject(projectId) {
+  if (projectId === RENT_EASE_PROJECT_ID) return rentEasePhases;
   return mockSchedulePhases.find((p) => p.projectId === projectId)?.phases ?? [];
 }
 
@@ -736,13 +742,28 @@ export function getScheduleTaskById(projectId, taskId) {
 // on the board. Returns the same object reference that was pushed, so
 // the caller can immediately reference it (e.g. to open its detail view)
 // without a re-fetch.
-export function addTaskToProject(projectId, task) {
-  const projectEntry = mockSchedulePhases.find((p) => p.projectId === projectId);
-  if (!projectEntry) return null;
-  const phases = projectEntry.phases;
-  if (phases.length === 0) return null;
+export function addTaskToProject(projectId, task, phaseId) {
+  const projectPhases = projectId === RENT_EASE_PROJECT_ID
+    ? rentEasePhases
+    : mockSchedulePhases.find((p) => p.projectId === projectId)?.phases;
+  if (!projectPhases) return null;
+  if (projectPhases.length === 0) return null;
   const activePhase =
-    phases.find((phase) => new Date(phase.start) <= TODAY && TODAY <= new Date(phase.end)) ?? phases[phases.length - 1];
+    projectPhases.find((phase) => phase.id === phaseId)
+    ?? projectPhases.find((phase) => new Date(phase.start) <= TODAY && TODAY <= new Date(phase.end))
+    ?? projectPhases[projectPhases.length - 1];
   activePhase.tasks.push(task);
   return task;
+}
+
+export function removeTaskFromProject(projectId, taskId) {
+  const phases = getPhasesForProject(projectId);
+  for (const phase of phases) {
+    const index = phase.tasks.findIndex((task) => task.id === taskId);
+    if (index !== -1) {
+      const [removed] = phase.tasks.splice(index, 1);
+      return { task: removed, phaseId: phase.id, index };
+    }
+  }
+  return null;
 }

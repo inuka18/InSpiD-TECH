@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Target, ChevronLeft, ChevronRight, GitCompare } from "lucide-react";
+import { ChevronLeft, ChevronRight, GitCompare } from "lucide-react";
 import { RootCausePanel } from "./components/RootCausePanel";
 import { TaskAssignmentList } from "./components/TaskAssignmentList";
 import { BurndownChart } from "./components/BurndownChart";
@@ -7,7 +7,6 @@ import { BaselineCompareModal } from "./components/BaselineCompareModal";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
-import { EmptyState } from "../../components/common/EmptyState";
 import { GanttChart } from "./components/GanttChart";
 import { ScheduleStatRow } from "./components/ScheduleStatRow";
 import { VarianceDrillDownModal } from "./components/VarianceDrillDownModal";
@@ -16,15 +15,14 @@ import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";
 import { useRole, ROLES } from "../../context/RoleContext";
+import { addWorkingDays, endOfWorkingDays, useWorkCalendar } from "./context/WorkCalendarContext";
 import {
   flattenTasks,
   isAtRisk,
-  causeStyle,
   overlapsRange,
-  daysBetween,
-  addDays,
   formatShortDate,
   taskAssigneeIds,
+  TODAY,
 } from "./lib/scheduleUtils";
 
 export function SprintViewPage() {
@@ -32,6 +30,7 @@ export function SprintViewPage() {
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { data: capacity } = useResourceCapacity(activeProjectId);
   const { role } = useRole();
+  const { settings } = useWorkCalendar();
   const isPM = role === ROLES.PM;
   const [sprintOffset, setSprintOffset] = useState(0);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -39,23 +38,48 @@ export function SprintViewPage() {
   const [listDrill, setListDrill] = useState(null);
   const [compareOpen, setCompareOpen] = useState(false);
 
+  const tasks = useMemo(() => flattenTasks(phases), [phases]);
   const sprint = activeProject?.activeSprint;
-  const sprintLengthDays = sprint ? daysBetween(sprint.startDate, sprint.endDate) : 0;
-  const sprintStart = sprint ? addDays(new Date(sprint.startDate), sprintOffset * sprintLengthDays) : null;
-  const sprintEnd = sprint ? addDays(new Date(sprint.endDate), sprintOffset * sprintLengthDays) : null;
-  const sprintNumber = sprint ? sprint.number + sprintOffset : null;
-  const sprintLabel = sprint ? (sprintOffset === 0 ? sprint.name : `Sprint ${sprintNumber}`) : "";
+  const configuredSprintStart = sprint?.startDate ? new Date(sprint.startDate) : null;
+  const hasConfiguredSprint = Number.isInteger(sprint?.number)
+    && sprint.number >= 1
+    && configuredSprintStart
+    && !Number.isNaN(configuredSprintStart.getTime());
+  const earliestTaskStart = tasks.length
+    ? new Date(Math.min(...tasks.map((task) => new Date(task.start).getTime()).filter(Number.isFinite)))
+    : null;
+  const firstSprintNumber = Number(settings.firstSprintNumber ?? 1);
+  const sprintAnchor = hasConfiguredSprint
+    ? configuredSprintStart
+    : settings.projectStart
+      ? new Date(settings.projectStart)
+      : earliestTaskStart && !Number.isNaN(earliestTaskStart.getTime()) ? earliestTaskStart : TODAY;
+  const assignedSprintNumbers = tasks
+    .map((task) => Number.isInteger(task.plannedSprintNumber)
+      ? task.plannedSprintNumber
+      : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null)
+    .filter(Number.isInteger);
+  const inferredSprintNumber = assignedSprintNumbers.length
+    ? Math.max(...assignedSprintNumbers)
+    : firstSprintNumber;
+  const baseSprintNumber = hasConfiguredSprint ? sprint.number : inferredSprintNumber;
+  const sprintLengthDays = Number(settings.sprintDays ?? 10);
+  const sprintStart = addWorkingDays(sprintAnchor, sprintOffset * sprintLengthDays, settings.workdays);
+  const sprintEnd = endOfWorkingDays(sprintStart, sprintLengthDays, settings.workdays);
+  const sprintNumber = baseSprintNumber + sprintOffset;
+  const sprintLabel = sprintOffset === 0 && hasConfiguredSprint ? sprint.name : `Sprint ${sprintNumber}`;
 
   const sprintTasks = useMemo(() => {
     if (!sprintStart || !sprintEnd) return [];
-    return flattenTasks(phases).filter((t) => overlapsRange(t, sprintStart, sprintEnd));
-  }, [phases, sprintStart, sprintEnd]);
+    return tasks.filter((task) => {
+      const assignedSprint = Number.isInteger(task.plannedSprintNumber)
+        ? task.plannedSprintNumber
+        : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
+      return assignedSprint === null ? overlapsRange(task, sprintStart, sprintEnd) : assignedSprint === sprintNumber;
+    });
+  }, [tasks, sprintStart, sprintEnd, sprintNumber, settings]);
   const delayedTasks = sprintTasks.filter(isAtRisk);
   const peopleCount = new Set(sprintTasks.flatMap(taskAssigneeIds)).size;
-
-  if (!sprint) {
-    return <EmptyState icon={Target} title="No active sprint" description="This project doesn't have an active sprint configured." />;
-  }
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
@@ -69,7 +93,7 @@ export function SprintViewPage() {
             <div>
               <CardTitle className="text-base">{sprintLabel}</CardTitle>
               <CardDescription>
-                {formatShortDate(sprintStart)} – {formatShortDate(sprintEnd)}
+                {formatShortDate(sprintStart)} – {formatShortDate(sprintEnd)} · {sprintLengthDays} working days
               </CardDescription>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -103,6 +127,8 @@ export function SprintViewPage() {
               onSelectResource={setSelectedCapacity}
               capacity={capacity}
               isPM={isPM}
+              groupByRequirement
+              projectId={activeProjectId}
             />
           )}
         </div>
@@ -112,23 +138,20 @@ export function SprintViewPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Sprint Burndown</CardTitle>
-                <CardDescription>Planned versus actual effort within this sprint only.</CardDescription>
               </CardHeader>
               <CardContent><BurndownChart tasks={sprintTasks} rangeStart={sprintStart} rangeEnd={sprintEnd} height={220} /></CardContent>
             </Card>
             <RootCausePanel
             tasks={sprintTasks}
             label="Sprint"
-            onSelectCause={(type) => {
-              const style = causeStyle(type);
-              const affected = sprintTasks.filter((task) => task.cause?.type === type);
-              setListDrill({ title: style.label, subtitle: `${affected.length} task${affected.length !== 1 ? "s" : ""} affected in this sprint`, tasks: affected });
+            onSelectCause={(category, affected) => {
+              setListDrill({ title: category, subtitle: `${affected.length} task${affected.length !== 1 ? "s" : ""} affected in this sprint`, tasks: affected });
             }}
             />
           </div>
         )}
 
-        {!loading && <TaskAssignmentList tasks={sprintTasks} onSelectTask={setSelectedTask} />}
+        {!loading && <TaskAssignmentList tasks={sprintTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} />}
 
       </div>
 

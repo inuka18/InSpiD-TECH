@@ -28,7 +28,7 @@ function initialsFor(name) {
 // Member persona is the assignee) gates the status dropdown and the Log
 // Time action, everyone else gets the exact same information, just
 // read-only, same as a view-only Gantt bar in Component 3.
-export function TaskDetailDialog({ task, projectId, canEdit, open, onOpenChange, onChanged }) {
+export function TaskDetailDialog({ task, team = [], projectId, canEdit, open, onOpenChange, onChanged, onStatusChange }) {
   const navigate = useNavigate();
   const [logOpen, setLogOpen] = useState(false);
   const [hours, setHours] = useState("");
@@ -38,7 +38,7 @@ export function TaskDetailDialog({ task, projectId, canEdit, open, onOpenChange,
 
   if (!task) return null;
 
-  const assignee = getTeamMemberById(task.assigneeId);
+  const assignee = team.find((member) => String(member.id) === String(task.assigneeId ?? task.assigneeIds?.[0])) ?? getTeamMemberById(task.assigneeId);
   const requirement = task.requirementId ? getRequirementById(task.requirementId) : null;
   const gap = task.cause?.linkedGapId ? getGapById(task.cause.linkedGapId) : null;
   const cause = task.cause ? causeStyle(task.cause.type) : null;
@@ -53,8 +53,9 @@ export function TaskDetailDialog({ task, projectId, canEdit, open, onOpenChange,
     navigate(`/projects/${projectId}/gap-detection/inventory?gap=${gap.id}`);
   };
 
-  const handleStatusChange = (status) => {
-    setTaskStatus(task, status);
+  const handleStatusChange = async (status) => {
+    if (onStatusChange) await onStatusChange(task, status);
+    else setTaskStatus(task, status);
     bump((n) => n + 1);
     onChanged?.();
   };
