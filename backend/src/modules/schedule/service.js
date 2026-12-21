@@ -30,6 +30,8 @@ function apiTask(task, requirementTitles = new Map()) {
     originalEstimateMinutes: task.originalMlEstimateMinutes ?? task.estimateMinutes,
     pmAdjustedEstimateMinutes: task.pmAdjustedEstimateMinutes ?? null,
     approvedEstimateMinutes: task.approvedEstimateMinutes ?? null,
+    approvalStatus: task.approvalStatus,
+    durationApprovalStatus: task.durationApprovalStatus,
     durationMinutes: approvedDurationMinutes(task),
     estimatedEffortHours: approvedDurationMinutes(task) / 60,
     remainingDurationMinutes: remainingMinutes(task),
@@ -46,6 +48,8 @@ function apiTask(task, requirementTitles = new Map()) {
     plannedSprintNumber: task.plannedSprintNumber,
     critical: task.critical,
     milestone: task.milestone,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
   };
 }
 
@@ -486,6 +490,9 @@ async function propagateDependencies(projectId, changedTaskIds, settings) {
 }
 
 async function applyLeave(projectId, body, actor) {
+  if (actor?.role !== 'PM' && String(body.memberId) !== String(actor?.id)) {
+    throw new AppError(403, 'FORBIDDEN', 'Team members can only create leave for themselves');
+  }
   const preview = await previewLeave(projectId, body);
   const [tasks, settings] = await Promise.all([getTasks(projectId), getSettings(projectId)]);
   const leaveDayStart = startOfDay(preview.leaveDate);

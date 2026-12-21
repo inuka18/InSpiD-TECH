@@ -18,6 +18,7 @@ import {
   createScheduleTask,
   updateScheduleTask,
   deleteScheduleTask,
+  fetchScheduleTasks,
 } from "../../../services/schedulePhasesService";
 import { useRequirements } from "../../../hooks/useRequirements";
 import { ResourceAvatar } from "./ResourceAvatar";
@@ -64,7 +65,7 @@ function parseTaskIds(value) {
   return [...new Set(String(value ?? "").split(/[\s,;]+/).map((id) => id.trim()).filter(Boolean))];
 }
 
-function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, requirements, workCalendar, onSave }) {
+function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, projectTasks, requirements, workCalendar, onSave }) {
   const [submitError, setSubmitError] = useState("");
   const [form, setForm] = useState(() => task ? {
     name: task.name,
@@ -83,7 +84,7 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
 
   if (!task || !form) return null;
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
-  const otherTasks = tasks.filter((item) => item.id !== task.id);
+  const otherTasks = projectTasks.filter((item) => item.id !== task.id);
   const addLink = (field, id) => {
     const value = id.trim();
     if (!value) return;
@@ -161,7 +162,7 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
 }
 
 export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: providedProjectId }) {
-  const { pushHistory, saveVersion, refreshSchedule } = useScheduleHistory();
+  const { pushHistory, saveVersion, refreshSchedule, refreshToken } = useScheduleHistory();
   const { settings: workCalendar } = useWorkCalendar();
   const { role } = useRole();
   const canEdit = isPM ?? role === ROLES.PM;
@@ -179,6 +180,19 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
   const [team, setTeam] = useState([]);
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState(null);
+  const [projectTasks, setProjectTasks] = useState(tasks);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!projectId) {
+      setProjectTasks(tasks);
+      return undefined;
+    }
+    fetchScheduleTasks(projectId)
+      .then((rows) => { if (!cancelled) setProjectTasks(rows?.length ? rows : tasks); })
+      .catch(() => { if (!cancelled) setProjectTasks(tasks); });
+    return () => { cancelled = true; };
+  }, [projectId, refreshToken, tasks]);
 
   useEffect(() => {
     let cancelled = false;
@@ -372,7 +386,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
       if (pendingNewTask === editingTask) {
         const successorIds = [...new Set([...form.successors, ...parseTaskIds(form.successorText)])];
-        const unknownSuccessor = successorIds.find((id) => !tasks.some((item) => item.id === id));
+        const unknownSuccessor = successorIds.find((id) => !projectTasks.some((item) => item.id === id));
         if (unknownSuccessor) throw new Error(`Successor task ${unknownSuccessor} was not found in this project.`);
         await createScheduleTask(projectId, {
           ...editingTask,
@@ -386,7 +400,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
           ).toISOString(),
         });
         for (const successorId of successorIds) {
-          const successor = tasks.find((item) => item.id === successorId);
+          const successor = projectTasks.find((item) => item.id === successorId);
           const dependencies = [...new Set([...(successor.dependencies ?? []), editingTask.id])];
           await updateScheduleTask(projectId, successor.id, { dependencies });
           successor.dependencies = dependencies;
@@ -730,7 +744,8 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
                     {canEdit && !isCompleted && <select aria-label={`Change assignees for ${task.name}`} onClick={(event) => event.stopPropagation()} onChange={(event) => { manuallyAssign(task, event.target.value); event.target.value = ""; }} defaultValue="" className="mt-2 h-7 max-w-full rounded-md border border-input bg-background px-2 text-[10px] text-muted-foreground"><option value="" disabled>Manage team</option>{peopleForRole.map((person) => <option key={person.id} value={person.id}>{taskAssigneeIds(task).includes(person.id) ? `Remove ${person.name}` : `Add ${person.name}`}</option>)}</select>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3.5 align-top"><div className={cn("flex items-center gap-2 text-xs font-medium", late ? "text-red-600 dark:text-red-400" : "text-foreground")}><CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />{formatShortDate(task.start)}</div><p className={cn("mt-1.5 pl-[22px] text-[11px]", late ? "text-red-600/80 dark:text-red-400/80" : "text-muted-foreground")}>to {formatShortDate(task.end)}{late && <span className="ml-1 font-semibold">· Late</span>}</p></td>
-                  <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><Input aria-label={`Effort hours for ${task.name}`} type="number" min="0" step="1" value={durationDraftFor(task).hours} onClick={(event) => event.stopPropagation()} onChange={(event) => updateDurationDraft(task, "hours", event.target.value)} onBlur={() => commitDurationDraft(task)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitDurationDraft(task); event.currentTarget.blur(); } }} disabled={!editable} className="h-8 w-14 px-1.5 text-center text-xs" /><span className="text-[10px] text-muted-foreground">h</span><Input aria-label={`Effort minutes for ${task.name}`} type="number" min="0" max="59" step="1" value={durationDraftFor(task).minutes} onClick={(event) => event.stopPropagation()} onChange={(event) => updateDurationDraft(task, "minutes", event.target.value)} onBlur={() => commitDurationDraft(task)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitDurationDraft(task); event.currentTarget.blur(); } }} disabled={!editable} className="h-8 w-12 px-1 text-center text-xs" /><span className="text-[10px] text-muted-foreground">m</span></div><p className="mt-1.5 pl-5 text-[10px] text-muted-foreground">{durationLabel(getTaskEffortMinutes(task, workCalendar))} estimate · {durationLabel(getTaskRemainingEffortMinutes(task, workCalendar))} remaining</p></td>
+                  <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><Input aria-label={`Effort hours for ${task.name}`} type="number" min="0" step="1" value={durationDraftFor(task).hours} onClick={(event) => event.stopPropagation()} onChange={(event) => updateDurationDraft(task, "hours", event.target.value)} onBlur={() => commitDurationDraft(task)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitDurationDraft(task); event.currentTarget.blur(); } }} disabled={!editable} className="h-8 w-14 px-1.5 text-center text-xs" /><span className="text-[10px] text-muted-foreground">h</span><Input aria-label={`Effort minutes for ${task.name}`} type="number" min="0" max="59" step="1" value={durationDraftFor(task).minutes} onClick={(event) => event.stopPropagation()} onChange={(event) => updateDurationDraft(task, "minutes", event.target.value)} onBlur={() => commitDurationDraft(task)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitDurationDraft(task); event.currentTarget.blur(); } }} disabled={!editable} className="h-8 w-12 px-1 text-center text-xs" /><span className="text-[10px] text-muted-foreground">m</span></div><p className="mt-1.5 pl-5 text-[10px] text-muted-foreground">{durationLabel(getTaskEffortMinutes(task, workCalendar))} estimate · {durationLabel(getTaskRemainingEffortMinutes(task, workCalendar))} remaining</p>
+                  </td>
                   <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1.5"><i className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT[task.status] ?? "bg-muted-foreground")} /><select aria-label={`Update status for ${task.name}`} value={task.status} disabled={!canEdit} onClick={(event) => event.stopPropagation()} onChange={(event) => manuallySetStatus(task, event.target.value)} className="h-8 min-w-28 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60">{TASK_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div></td>
                   <td className="px-4 py-3.5 align-top"><div className="flex items-center justify-between gap-2"><span className={cn("text-xs font-semibold tabular-nums", late ? "text-red-600 dark:text-red-400" : "text-foreground")}>{progress}%</span>{progress === 100 ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <span className="text-[10px] text-muted-foreground">complete</span>}</div><div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full transition-[width]", progressColor)} style={{ width: `${progress}%` }} /></div></td>
                   <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${task.name}`} onClick={(event) => { event.stopPropagation(); setEditingTask(task); }} disabled={!canEdit}><Pencil className="h-3.5 w-3.5" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Remove ${task.name}`} onClick={(event) => { event.stopPropagation(); removeTask(task); }} disabled={!canEdit}><Trash2 className="h-3.5 w-3.5" /></Button></div></td>
@@ -742,7 +757,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         </table>
       </div>
 
-      <TaskEditorDialog key={editingTask?.id} task={editingTask} pendingTask={pendingNewTask === editingTask} tasks={tasks} requirements={requirements} open={Boolean(editingTask)} onOpenChange={closeEditor} team={team} workCalendar={workCalendar} onSave={saveEditedTask} />
+      <TaskEditorDialog key={editingTask?.id} task={editingTask} pendingTask={pendingNewTask === editingTask} tasks={tasks} projectTasks={projectTasks} requirements={requirements} open={Boolean(editingTask)} onOpenChange={closeEditor} team={team} workCalendar={workCalendar} onSave={saveEditedTask} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/15 px-4 py-3 text-xs text-muted-foreground sm:px-5">
         <p>Showing <span className="font-medium text-foreground">{filteredTasks.length ? currentPage * pageSize + 1 : 0}–{Math.min((currentPage + 1) * pageSize, filteredTasks.length)}</span> of <span className="font-medium text-foreground">{filteredTasks.length}</span> tasks</p>

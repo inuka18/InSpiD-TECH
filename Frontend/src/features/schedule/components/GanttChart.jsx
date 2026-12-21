@@ -54,8 +54,8 @@ function getTaskDateRange(tasks) {
 
 function dependencyTaskId(dependency) {
   return typeof dependency === "string"
-    ? dependency
-    : dependency?.id ?? dependency?.taskId ?? dependency?.predecessorId ?? "";
+    ? dependency.trim()
+    : String(dependency?.id ?? dependency?.taskId ?? dependency?.predecessorId ?? "").trim();
 }
 
 // Smart ticks: day labels when pxPerDay >= 20, week otherwise for percentage mode
@@ -241,7 +241,7 @@ function GanttBody({
               {/* Task Name â€” flexible, gets whatever room the panel has */}
               <div className="flex min-w-[90px] flex-[2] items-center gap-1.5 border-r border-border/30 px-2 xl:min-w-[180px] xl:gap-2 xl:px-3">
                 <StatusDot task={task} isPM={isPM} onChangeStatus={handleChangeStatus} />
-                {(isPM || task.milestone) && <button type="button" aria-label={task.milestone ? `Remove milestone from ${task.name}` : `Mark ${task.name} as milestone`} aria-pressed={Boolean(task.milestone)} title={task.milestone ? "Milestone â€” click to remove" : "Mark as milestone"} onClick={(event) => { event.stopPropagation(); if (isPM) handleToggleMilestone(task); }} className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-primary", isPM && "hover:bg-muted")}>
+                {(isPM || task.milestone) && <button type="button" aria-label={task.milestone ? `Remove milestone from ${task.name}` : `Mark ${task.name} as milestone`} aria-pressed={Boolean(task.milestone)} title={task.milestone ? "Milestone - click to remove" : "Mark as milestone"} onClick={(event) => { event.stopPropagation(); if (isPM) handleToggleMilestone(task); }} className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-primary", isPM && "hover:bg-muted")}>
                   {task.milestone ? <Diamond className="h-3.5 w-3.5 fill-amber-500 text-amber-600" /> : <Circle className="h-2.5 w-2.5 text-muted-foreground/55" />}
                 </button>}
                 {task.critical && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" title="Critical" />}
@@ -335,7 +335,7 @@ function GanttBody({
 
           {todayPos != null && (
             <div
-              className="pointer-events-none absolute bottom-0 top-0 z-20 w-[2px] bg-red-500/90 shadow-[0_0_2px_rgb(239_68_68_/_25%)]"
+              className="pointer-events-none absolute bottom-0 top-0 z-40 w-[2px] bg-red-500/90 shadow-[0_0_2px_rgb(239_68_68_/_25%)]"
               style={{ left: `${todayPos}${unit}` }}
             >
               <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded-b-md bg-red-500 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-white shadow-sm">
@@ -346,7 +346,7 @@ function GanttBody({
 
           {dependencyLines.length > 0 && (
             <svg
-              className="pointer-events-none absolute left-0 top-0 h-full w-full"
+              className="pointer-events-none absolute left-0 top-0 z-10 h-full w-full"
               viewBox={`0 0 ${coordWidth} ${timelineHeight}`}
               preserveAspectRatio="none"
             >
@@ -386,10 +386,10 @@ function GanttBody({
                 <div
                   className={cn("absolute top-1.5 h-5 rounded-md border px-2 text-[9px] font-semibold leading-[18px] text-white shadow-sm", isSprintRow ? "border-indigo-700/30 bg-indigo-600 dark:bg-indigo-500" : "border-sky-700/30 bg-sky-600 dark:bg-sky-500")}
                   style={{ left: `${left}${unit}`, width: `${width}${unit}` }}
-                  title={`${isSprintRow ? row.phase.name : row.title}: ${formatShortDate(start)} â€“ ${formatShortDate(end)}`}
+                  title={`${isSprintRow ? row.phase.name : row.title}: ${formatShortDate(start)} to ${formatShortDate(end)}`}
                   aria-label={`${isSprintRow ? "Sprint" : "Requirement"} timeline bar`}
                 >
-                  <span className="block truncate">{isSprintRow ? row.phase.name : `${row.requirementId} Â· ${row.title}`}</span>
+                  <span className="block truncate">{isSprintRow ? row.phase.name : row.requirementId === "No requirement" ? "Tasks without a linked requirement" : `${row.requirementId}: ${row.title}`}</span>
                 </div>
               </div>;
             }
@@ -697,7 +697,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#b7791f]" />Review</span>
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#2e8067]" />Done</span>
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#c74848]" />Late</span>
-          <span className="flex items-center gap-1"><i className="w-4 border-t-2 border-violet-600 dark:border-violet-400" />Predecessor â†’ successor</span>
+          <span className="flex items-center gap-1"><i className="w-4 border-t-2 border-violet-600 dark:border-violet-400" />Predecessor to successor</span>
         </div>
         <button
           type="button"

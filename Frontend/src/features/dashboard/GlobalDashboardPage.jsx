@@ -14,9 +14,9 @@ import { HEALTH_STATUS } from "../../data/mockProjects";
 
 export function GlobalDashboardPage() {
   const { currentUser, role } = useRole();
-  const { projects, extraTeamForProject } = useProject();
+  const { projects, teamForProject } = useProject();
   const isPM = role === ROLES.PM;
-  const { data, loading } = useGlobalOverview({ projects, currentUser, isPM, extraTeamForProject });
+  const { data, loading } = useGlobalOverview({ projects, currentUser, isPM, teamForProject });
 
   return (
     <div>

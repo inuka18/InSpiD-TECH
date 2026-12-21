@@ -16,10 +16,10 @@ const publicUser = (u) => ({
 
 const signToken = (u) => jwt.sign({ sub: String(u._id), role: u.role }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
 
-async function register({ email, password, name, jobTitle }) {
+async function register({ email, password, name, jobTitle, role = 'TeamMember' }) {
   if (await User.exists({ email: email.toLowerCase() })) throw new AppError(409, 'EMAIL_TAKEN', 'Email already registered');
   const user = await User.create({
-    email, name, jobTitle: jobTitle || '', role: 'TeamMember', projectIds: [],
+    email, name, jobTitle: jobTitle || '', role, projectIds: [],
     passwordHash: await bcrypt.hash(password, 10),
   });
   return { token: signToken(user), user: publicUser(user) };

@@ -60,6 +60,17 @@ export function TeamCapacityCard({ groups, loading, isPM }) {
                       <span className="shrink-0 text-[11px] text-muted-foreground">{r.projectName}</span>
                     )}
                   </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {r.assignedTasksCount ?? 0} tasks · {Number(r.assignedEffortHours ?? 0).toFixed(1)}h approved · {Number(r.completedEffortHours ?? 0).toFixed(1)}h complete · {Number(r.remainingEffortHours ?? 0).toFixed(1)}h remaining
+                  </p>
+                  {Number(r.pendingEffortHours ?? 0) > 0 && <p className="text-[11px] text-status-atrisk-fg">{Number(r.pendingEffortHours).toFixed(1)}h assigned effort awaiting approval</p>}
+                  {Number(r.pendingEffortHours ?? 0) > 0 && <p className="text-[11px] text-muted-foreground">Projected workload after approval: {r.projectedWorkloadPercent ?? 0}%</p>}
+                  <p className="text-[11px] text-muted-foreground">
+                    Day {Number(r.dailyAvailableHours ?? 0).toFixed(1)}h · Week {Number(r.weeklyCapacityHours ?? 0).toFixed(1)}h · Sprint {Number(r.sprintCapacityHours ?? 0).toFixed(1)}h capacity · {Number(r.remainingCapacityHours ?? 0).toFixed(1)}h left
+                    <span className={cn("ml-1 font-medium", r.workloadPercent > 100 ? "text-status-dropped-fg" : "text-status-confirmed-fg")}>
+                      {r.workloadPercent > 100 ? "Overloaded" : "Available"}
+                    </span>
+                  </p>
                 </div>
               </div>
             ))}

@@ -14,6 +14,7 @@ import { mockTasks } from "../data/mockSchedule";
 import { mockPropagationRuns, getPropagationRunsForProject } from "../data/mockPropagationRuns";
 import { delay } from "./simulatedLatency";
 import { rentEaseCapacity, RENT_EASE_PROJECT_ID } from "../data/mockRentEase";
+import { api } from "../lib/apiClient";
 
 const SEVERITY_RANK = { High: 3, Medium: 2, Low: 1 };
 const RISK_LEVELS = ["Low", "Medium", "High"];
@@ -50,7 +51,82 @@ export async function fetchExecutionEvidenceForGap(gap) {
 export async function fetchResourceCapacity(projectId) {
   await delay(450);
   if (projectId === RENT_EASE_PROJECT_ID) return rentEaseCapacity;
-  return projectId ? mockResourceCapacity.filter((c) => c.projectId === projectId) : mockResourceCapacity;
+  if (!projectId) return mockResourceCapacity;
+  try {
+    const base = `/projects/${encodeURIComponent(projectId)}/schedule`;
+    const [team, schedule, settings, leaves] = await Promise.all([
+      api(`/projects/${encodeURIComponent(projectId)}/team`),
+      api(base),
+      api(`${base}/settings`),
+      api(`${base}/leaves`),
+    ]);
+    const workdays = settings?.workdays ?? [1, 2, 3, 4, 5];
+    const hoursPerDay = Number(settings?.hoursPerDay) || 8;
+    const sprintDays = Number(settings?.sprintDays) || 10;
+    const tasks = schedule?.tasks ?? [];
+    const today = new Date();
+    const sprintEnd = new Date(today);
+    let dayCount = 0;
+    while (dayCount < sprintDays) {
+      if (workdays.includes(sprintEnd.getDay())) dayCount += 1;
+      if (dayCount < sprintDays) sprintEnd.setDate(sprintEnd.getDate() + 1);
+    }
+    const dayKey = (value) => {
+      const date = new Date(value);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    };
+    const leaveInWindow = (memberId, start, end) => (leaves ?? [])
+      .filter((leave) => String(leave.member?.id ?? leave.memberId) === String(memberId)
+        && dayKey(leave.leaveDate) >= dayKey(start) && dayKey(leave.leaveDate) <= dayKey(end))
+      .reduce((sum, leave) => sum + (Number(leave.leaveHours) || 0), 0);
+    const netCapacity = (memberId, start, end) => {
+      let days = 0;
+      const cursor = new Date(start);
+      cursor.setHours(0, 0, 0, 0);
+      const last = new Date(end);
+      last.setHours(0, 0, 0, 0);
+      while (cursor <= last) {
+        if (workdays.includes(cursor.getDay())) days += 1;
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return Math.max(0, days * hoursPerDay - leaveInWindow(memberId, start, end));
+    };
+    return (team ?? []).map((member) => {
+      const assigned = tasks.filter((task) => (task.assigneeIds ?? []).some((id) => String(id) === String(member.id)));
+      const approved = assigned.filter((task) => task.status === "done" || (task.durationApprovalStatus === "approved" && Number(task.approvedEstimateMinutes) > 0));
+      const pending = assigned.filter((task) => task.status !== "done" && !(task.durationApprovalStatus === "approved" && Number(task.approvedEstimateMinutes) > 0));
+      const remainingHours = approved.reduce((sum, task) => sum + (task.status === "done" ? 0 : Math.ceil(Number(task.approvedEstimateMinutes ?? task.durationMinutes ?? 0) * (100 - (Number(task.progress) || 0)) / 100) / 60), 0);
+      const pendingEffortHours = pending.reduce((sum, task) => sum + Math.ceil(Number(task.durationMinutes ?? task.estimateMinutes ?? 0) * (100 - (Number(task.progress) || 0)) / 100) / 60, 0);
+      const capacityHours = netCapacity(member.id, today, sprintEnd);
+      const leaveToday = (leaves ?? []).find((leave) => String(leave.member?.id ?? leave.memberId) === String(member.id)
+        && new Date(leave.leaveDate).toDateString() === today.toDateString());
+      const leaveEntries = (leaves ?? []).filter((leave) => String(leave.member?.id ?? leave.memberId) === String(member.id))
+        .map((leave) => ({ leaveDate: leave.leaveDate, leaveHours: leave.leaveHours, leaveType: leave.leaveType }))
+        .sort((a, b) => new Date(a.leaveDate) - new Date(b.leaveDate));
+      const utilization = capacityHours ? remainingHours / capacityHours * 100 : remainingHours ? 100 : 0;
+      return {
+        id: `capacity-${member.id}`, projectId, memberId: member.id, name: member.name,
+        role: member.jobTitle || "Team Member", plannedHours: +remainingHours.toFixed(1),
+        availableHours: +capacityHours.toFixed(1), loggedHours: 0,
+        status: utilization > 100 ? "Over-allocated" : utilization >= 85 ? "Near Capacity" : utilization >= 65 ? "Balanced" : "Under-utilized",
+        assignedTasksCount: assigned.length, approvedTasksCount: approved.length,
+        assignedEffortHours: approved.reduce((sum, task) => sum + Number(task.approvedEstimateMinutes ?? task.durationMinutes ?? 0) / 60, 0),
+        completedEffortHours: approved.reduce((sum, task) => sum + (task.status === "done" ? Number(task.approvedEstimateMinutes ?? task.durationMinutes ?? 0) : Number(task.approvedEstimateMinutes ?? task.durationMinutes ?? 0) * (Number(task.progress) || 0) / 100) / 60, 0),
+        remainingEffortHours: +remainingHours.toFixed(1),
+        pendingEffortHours: +pendingEffortHours.toFixed(1),
+        workloadPercent: Math.round(utilization),
+        projectedWorkloadPercent: capacityHours ? Math.round((remainingHours + pendingEffortHours) / capacityHours * 100) : 0,
+        dailyAvailableHours: Math.max(0, (workdays.includes(today.getDay()) ? hoursPerDay : 0) - (leaveToday?.leaveHours ?? 0)),
+        weeklyCapacityHours: +netCapacity(member.id, new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7)), new Date(today.getFullYear(), today.getMonth(), today.getDate() + (6 - ((today.getDay() + 6) % 7)))).toFixed(1),
+        sprintCapacityHours: +capacityHours.toFixed(1),
+        remainingCapacityHours: +(capacityHours - remainingHours).toFixed(1),
+        offToday: Boolean(leaveToday), leaveHours: leaveToday?.leaveHours ?? 0,
+        leaveType: leaveToday?.leaveType, leaveDate: leaveToday?.leaveDate, leaveEntries,
+      };
+    });
+  } catch {
+    return mockResourceCapacity.filter((c) => c.projectId === projectId);
+  }
 }
 
 export async function fetchModelHealth() {

@@ -3,26 +3,33 @@
 // this mirrors the same team-row-membership logic ProjectContext uses to
 // decide which projects a persona can see, just applied to an arbitrary
 // member instead of the logged-in user.
-import { mockTeam } from "../data/mockTeam";
-import { getActivityForProject } from "../data/mockActivity";
 import { getActionsForOwner } from "../data/mockActions";
-import { delay } from "./simulatedLatency";
+import { api } from "../lib/apiClient";
 
-export async function fetchMemberProfile({ member, allProjects, extraTeamForProject }) {
-  await delay(300);
+export async function fetchMemberProfile({ member, allProjects, teamForProject }) {
+  await Promise.resolve();
   if (!member) return { projects: [], activity: [], actionItems: [] };
 
-  const allTeamRows = [...mockTeam, ...allProjects.flatMap((p) => extraTeamForProject(p.id))];
   const projects = allProjects.filter((p) =>
-    allTeamRows.some((t) => t.projectId === p.id && t.name === member.name)
+    teamForProject(p.id).some((t) => String(t.id) === String(member.id))
   );
 
-  const activity = projects
-    .flatMap((p) =>
-      getActivityForProject(p.id)
-        .filter((a) => a.actorName === member.name)
-        .map((a) => ({ ...a, projectName: p.name, projectColor: p.colorTag }))
-    )
+  const activity = (await Promise.all(projects.map(async (p) => {
+    try {
+      const schedule = await api(`/projects/${encodeURIComponent(p.id)}/schedule`);
+      return (schedule?.tasks ?? []).filter((task) => (task.assigneeIds ?? []).some((id) => String(id) === String(member.id)))
+        .map((task) => ({
+          id: `${p.id}-${task.id}-${task.updatedAt ?? task.createdAt}`,
+          type: "task-move",
+          message: `Updated assigned task: ${task.name}`,
+          timestamp: task.updatedAt ?? task.createdAt,
+          projectName: p.name,
+          projectColor: p.colorTag,
+        }));
+    } catch {
+      return [];
+    }
+  }))).flat()
     .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
     .slice(0, 5);
 
@@ -30,7 +37,7 @@ export async function fetchMemberProfile({ member, allProjects, extraTeamForProj
   // one on each project they're staffed on, see mockTeam.js), so this
   // has to look up that row per project rather than reusing `member.id`.
   const actionItems = projects.flatMap((p) => {
-    const rowInProject = allTeamRows.find((t) => t.projectId === p.id && t.name === member.name);
+    const rowInProject = teamForProject(p.id).find((t) => String(t.id) === String(member.id));
     if (!rowInProject) return [];
     return getActionsForOwner(rowInProject.id).map((a) => ({ ...a, projectId: p.id }));
   });

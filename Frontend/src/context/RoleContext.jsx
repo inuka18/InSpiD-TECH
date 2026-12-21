@@ -64,10 +64,10 @@ export function RoleProvider({ children }) {
     return user;
   }, []);
 
-  const register = useCallback(async ({ name, email, password, jobTitle }) => {
+  const register = useCallback(async ({ name, email, password, jobTitle, role = 'TeamMember' }) => {
     const data = await api("/auth/register", {
       method: "POST",
-      body: { name, email, password, jobTitle },
+      body: { name, email, password, jobTitle, role },
       auth: false,
     });
     setToken(data.token);

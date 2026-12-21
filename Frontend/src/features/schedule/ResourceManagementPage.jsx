@@ -16,6 +16,7 @@ import { useRole, ROLES } from "../../context/RoleContext";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { ResourceAvatar } from "../../components/common/ResourceAvatar";
+import { api } from "../../lib/apiClient";
 
 const SKILLS = {
   "Backend Developer": ["Node.js", "Express", "MongoDB", "AWS"], "Frontend Developer": ["React", "TypeScript", "JavaScript", "Accessibility"],
@@ -31,7 +32,7 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
   const contextProject = useActiveProject().activeProject;
   const activeProject = projectOverride ?? scheduleProject ?? contextProject;
   const activeProjectId = activeProject?.id;
-  const { role } = useRole();
+  const { role, currentUser } = useRole();
   const isPM = role === ROLES.PM;
   const { data: capacity, loading } = useResourceCapacity(activeProjectId);
   const { data: phases } = useSchedulePhases(activeProjectId);
@@ -46,17 +47,46 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
   const { pushHistory } = useScheduleHistory();
   const { settings } = useWorkCalendar();
   const allTasks = useMemo(() => flattenTasks(phases), [phases]);
-  const resources = useMemo(() => capacity.map((resource) => {
+  const resourceRows = useMemo(() => {
+    if (isPM || !currentUser?.id) return capacity;
+    const self = capacity.find((resource) => String(resource.memberId) === String(currentUser.id));
+    if (self) return capacity;
+    return [...capacity, {
+      id: `capacity-${currentUser.id}`,
+      projectId: activeProjectId,
+      memberId: currentUser.id,
+      name: currentUser.name,
+      role: currentUser.title || "Team Member",
+      plannedHours: 0,
+      availableHours: settings.hoursPerDay * settings.sprintDays,
+      loggedHours: 0,
+      status: "Under-utilized",
+      leaveEntries: [],
+    }];
+  }, [capacity, isPM, currentUser, activeProjectId, settings]);
+  const resources = useMemo(() => resourceRows.map((resource) => {
     const utilization = Math.round((resource.plannedHours / resource.availableHours) * 100);
     const tasks = allTasks.filter((task) => taskAssigneeIds(task).includes(resource.memberId));
     return { ...resource, utilization, tasks, skills: SKILLS[resource.role] ?? ["Project Delivery", "Collaboration"] };
-  }), [capacity, allTasks]);
+  }), [resourceRows, allTasks]);
   const filtered = resources.filter((resource) => (status === "all" || statusFor(resource) === status) && `${resource.name} ${resource.role} ${resource.skills.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
   const average = resources.length ? Math.round(resources.reduce((sum, resource) => sum + resource.utilization, 0) / resources.length) : 0;
   const metrics = [["Total resources", resources.length, Users2], ["Available", resources.filter((r) => statusFor(r) === "Available").length, Users2], ["Near capacity", resources.filter((r) => statusFor(r) === "Near Capacity").length, AlertTriangle], ["Overallocated", resources.filter((r) => statusFor(r) === "Over-allocated").length, AlertTriangle], ["On leave", resources.filter((r) => r.offToday).length, CalendarDays], ["Average utilization", `${average}%`, BriefcaseBusiness]];
 
-  const applyLeave = (payload) => {
+  const applyLeave = async (payload) => {
     if (!selectedLeave) return;
+    const body = {
+      memberId: isPM ? selectedLeave.memberId : currentUser.id,
+      leaveDate: payload.leaveDate.toISOString(),
+      leaveType: payload.leaveType,
+      ...(payload.leaveType === "custom" ? { customHours: payload.customHours } : {}),
+    };
+    const savedLeave = await api(`/projects/${encodeURIComponent(activeProjectId)}/schedule/leaves`, { method: "POST", body });
+    Object.assign(selectedLeave, { leaveDate: savedLeave.leaveDate, leaveType: savedLeave.leaveType, leaveHours: savedLeave.leaveHours, offToday: new Date(savedLeave.leaveDate).toDateString() === new Date().toDateString() });
+    if (!isPM) {
+      bump((revision) => revision + 1);
+      return savedLeave;
+    }
     const previousCapacity = Object.fromEntries(["offToday", "leaveType", "leaveHours", "leaveDate", "returnDate", "availableHours", "status"].map((key) => [key, selectedLeave[key]]));
     const result = applyLeavePlan({ capacity: selectedLeave, phases, capacityRecords: capacity, settings, ...payload });
     pushHistory(`Applied ${getLeaveLabel(payload.leaveType, payload.customHours)} leave for ${selectedLeave.name}`, () => {
@@ -79,7 +109,7 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
       });
     });
     bump((revision) => revision + 1);
-    return result;
+    return savedLeave;
   };
 
   return <div className="space-y-5">
@@ -92,15 +122,15 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
     {loading ? <Skeleton className="h-96 w-full" /> : cards ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{filtered.map((resource) => <ResourceCard key={resource.id} resource={resource} onView={() => setSelected(resource)} />)}</div> : <ResourceTable resources={filtered} onView={setSelected} />}
     <div className="grid gap-4 xl:grid-cols-2"><Utilization resources={resources} average={average} /><Conflicts resources={resources} /></div>
     </> : null}
-    {((embedded && leaveOnly) || (!embedded && view === "leave")) && <LeavePlanner resources={resources} loading={loading} onPlan={setSelectedLeave} />}
+    {((embedded && leaveOnly) || (!embedded && view === "leave")) && <LeavePlanner resources={resources} loading={loading} onPlan={setSelectedLeave} currentUser={currentUser} isPM={isPM} />}
     {selected && <ResourceDrawer resource={selected} onClose={() => setSelected(null)} />}
     {addOpen && <AddResourceModal onClose={() => setAddOpen(false)} />}
-    <ResourceProfileModal capacity={selectedLeave} phases={phases} capacityRecords={capacity} open={Boolean(selectedLeave)} onOpenChange={(open) => !open && setSelectedLeave(null)} onApplyLeave={isPM ? applyLeave : undefined} />
+    <ResourceProfileModal capacity={selectedLeave} phases={phases} capacityRecords={capacity} open={Boolean(selectedLeave)} onOpenChange={(open) => !open && setSelectedLeave(null)} onApplyLeave={applyLeave} />
   </div>;
 }
 
-function LeavePlanner({ resources, loading, onPlan }) {
-  const scheduled = resources.filter((resource) => resource.leaveDate);
+function LeavePlanner({ resources, loading, onPlan, currentUser, isPM }) {
+  const scheduled = resources.flatMap((resource) => resource.leaveEntries ?? (resource.leaveDate ? [{ leaveDate: resource.leaveDate }] : []));
   const onLeaveToday = resources.filter((resource) => resource.offToday).length;
   const orderedResources = [...resources].sort((a, b) => {
     if (a.offToday !== b.offToday) return a.offToday ? -1 : 1;
@@ -141,7 +171,9 @@ function LeavePlanner({ resources, loading, onPlan }) {
           {loading ? <div className="space-y-3 p-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
             : orderedResources.length === 0 ? <p className="px-5 py-12 text-center text-sm text-muted-foreground">No team members are available for leave planning.</p>
               : <div className="divide-y divide-border">{orderedResources.map((resource) => {
-                const hasLeave = Boolean(resource.leaveDate);
+                const leaveEntries = resource.leaveEntries ?? (resource.leaveDate ? [{ leaveDate: resource.leaveDate, leaveType: resource.leaveType, leaveHours: resource.leaveHours }] : []);
+                const nextLeave = leaveEntries.find((leave) => new Date(leave.leaveDate).toDateString() === new Date().toDateString() || new Date(leave.leaveDate) >= new Date()) ?? leaveEntries.at(-1);
+                const hasLeave = Boolean(nextLeave);
                 return <div key={resource.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/20 sm:px-5">
                   <div className="flex min-w-0 items-center gap-3">
                     <ResourceAvatar member={resource} avatarClassName="h-10 w-10 border border-border text-xs" />
@@ -149,10 +181,10 @@ function LeavePlanner({ resources, loading, onPlan }) {
                       <div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-medium">{resource.name}</p>
                         {resource.offToday ? <Badge variant="warning" className="text-[10px]">On leave today</Badge> : hasLeave ? <Badge variant="outline" className="text-[10px]">Scheduled</Badge> : <Badge variant="secondary" className="text-[10px]">Available</Badge>}
                       </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{resource.role}{hasLeave ? ` · ${getLeaveLabel(resource.leaveType, resource.leaveHours)} · ${formatShortDate(resource.leaveDate)}` : " · No leave scheduled"}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{resource.role}{hasLeave ? ` · ${getLeaveLabel(nextLeave.leaveType ?? "full-day", nextLeave.leaveHours)} · ${formatShortDate(nextLeave.leaveDate)}` : " · No leave scheduled"}</p>
                     </div>
                   </div>
-                  <Button variant={hasLeave ? "outline" : "default"} size="sm" className="min-w-24" onClick={() => onPlan(resource)}>{hasLeave ? "Edit leave" : "Plan leave"}</Button>
+                  {(isPM || resource.memberId === currentUser?.id) && <Button variant="default" size="sm" className="min-w-24" onClick={() => onPlan(resource)}>Plan leave</Button>}
                 </div>;
               })}</div>}
         </CardContent>
