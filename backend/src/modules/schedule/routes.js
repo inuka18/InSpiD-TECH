@@ -23,7 +23,7 @@ router.post('/plan/preview', validate({ params: projectParams }), c.previewPlan)
 router.post('/plan/apply', requireRole('PM'), validate({ params: projectParams }), c.applyPlan);
 
 router.post('/leaves/preview', validate({ params: projectParams, body: leaveBody }), c.previewLeave);
-router.post('/leaves', requireRole('PM'), validate({ params: projectParams, body: leaveBody }), c.applyLeave);
+router.post('/leaves', validate({ params: projectParams, body: leaveBody }), c.applyLeave);
 router.get('/leaves', validate({ params: projectParams }), c.listLeaves);
 router.get('/versions', validate({ params: projectParams }), c.listVersions);
 router.post('/versions', requireRole('PM'), validate({ params: projectParams, body: saveVersionBody }), c.saveVersion);

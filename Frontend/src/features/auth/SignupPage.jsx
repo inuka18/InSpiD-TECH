@@ -13,6 +13,8 @@ export function SignupPage() {
   const location = useLocation();
   const [name, setName] = useState("");
   const [jobTitle, setJobTitle] = useState("");
+  const [role, setRole] = useState("TeamMember");
+  const [customRole, setCustomRole] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -34,7 +36,12 @@ export function SignupPage() {
     }
     setSubmitting(true);
     try {
-      await register({ name: name.trim(), jobTitle: jobTitle.trim(), email: email.trim(), password });
+      const resourceRole = role === "PM" ? "Project Manager" : jobTitle === "Other" ? customRole.trim() : jobTitle;
+      if (!resourceRole) {
+        setError("Choose or enter your resource role.");
+        return;
+      }
+      await register({ name: name.trim(), jobTitle: resourceRole, role, email: email.trim(), password });
       navigate(location.state?.from || "/", { replace: true });
     } catch (err) {
       setError(err.message || "Could not create your account.");
@@ -65,10 +72,29 @@ export function SignupPage() {
               <Input id="name" autoComplete="name" required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="jobTitle">Resource role</Label>
-              <Input id="jobTitle" autoComplete="organization-title" required maxLength={100} placeholder="For example, QA Engineer" value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} />
-              <p className="text-xs text-muted-foreground">New signups are Team Members. Project Manager access is assigned separately.</p>
+              <Label htmlFor="accountRole">Account type</Label>
+              <select id="accountRole" value={role} onChange={(event) => setRole(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <option value="TeamMember">Team Member</option>
+                <option value="PM">Project Manager</option>
+              </select>
             </div>
+            {role === "TeamMember" && <div className="space-y-1.5">
+              <Label htmlFor="jobTitle">Resource role</Label>
+              <select id="jobTitle" required value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <option value="" disabled>Select your role</option>
+                <option>Quality Assurance</option>
+                <option>QA Engineer</option>
+                <option>Backend Developer</option>
+                <option>Frontend Developer</option>
+                <option>DevOps Engineer</option>
+                <option>Security Engineer</option>
+                <option>Data Analyst</option>
+                <option>UX/UI Designer</option>
+                <option value="Other">Other</option>
+              </select>
+              {jobTitle === "Other" && <Input aria-label="Custom resource role" required maxLength={100} placeholder="Enter your resource role" value={customRole} onChange={(event) => setCustomRole(event.target.value)} />}
+            </div>}
+            {role === "PM" && <p className="text-xs text-muted-foreground">Project Managers can create and manage their own projects.</p>}
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -96,7 +122,7 @@ export function SignupPage() {
             </Button>
           </form>
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            After signing up, ask a Project Manager to add your email to a project.
+            {role === "PM" ? "After signing up, create a project from your dashboard." : "After signing up, ask a Project Manager to add your email to a project."}
           </p>
           <p className="mt-5 text-center text-sm text-muted-foreground">
             Already have an account? <Link to="/login" className="font-medium text-primary underline-offset-4 hover:underline">Log in</Link>

@@ -89,9 +89,9 @@ export function TaskBar({ task, rangeStart, rangeEnd, onClick, draggable, onResc
         aria-label={`${task.name}, ${task.progress || 0}% complete`}
         title={`${task.name} · ${task.progress || 0}% complete · ${new Date(task.start).toLocaleDateString()} – ${new Date(task.end).toLocaleDateString()}`}
         className={cn(
-          "absolute flex items-center overflow-hidden rounded-full border border-white/35 text-left text-[10px] font-semibold leading-none tracking-[0.01em] text-white ring-1 ring-inset ring-black/10 shadow-[0_2px_5px_rgb(16_24_40_/_18%)] transition-[filter,box-shadow,transform] duration-150",
+          "absolute z-20 flex items-center overflow-hidden rounded-full border border-white/35 text-left text-[10px] font-semibold leading-none tracking-[0.01em] text-white ring-1 ring-inset ring-black/10 shadow-[0_2px_5px_rgb(16_24_40_/_18%)] transition-[filter,box-shadow,transform] duration-150",
           !isDragging && "hover:z-10 hover:brightness-110 hover:shadow-[0_4px_10px_rgb(16_24_40_/_24%)]",
-          isDragging ? "z-20 cursor-grabbing shadow-lg opacity-90" : draggable ? "cursor-grab" : "cursor-pointer",
+          isDragging ? "z-30 cursor-grabbing shadow-lg opacity-90" : draggable ? "cursor-grab" : "cursor-pointer",
           barColor
         )}
         style={{

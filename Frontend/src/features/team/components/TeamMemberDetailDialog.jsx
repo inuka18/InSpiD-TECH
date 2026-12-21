@@ -75,7 +75,7 @@ export function TeamMemberDetailDialog({
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Workload</span>
+            <span className="text-muted-foreground">Approved workload</span>
             <span className="font-medium text-foreground">{member.workloadPercent}%</span>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -84,6 +84,14 @@ export function TeamMemberDetailDialog({
               style={{ width: `${Math.min(member.workloadPercent, 100)}%` }}
             />
           </div>
+          <p className="text-xs text-muted-foreground">
+            {member.assignedTasksCount ?? tasks.length} assigned tasks · {Number(member.assignedEffortHours ?? 0).toFixed(1)}h approved · {Number(member.completedEffortHours ?? 0).toFixed(1)}h complete · {Number(member.remainingEffortHours ?? 0).toFixed(1)}h remaining
+          </p>
+          {Number(member.pendingEffortHours ?? 0) > 0 && <p className="text-xs text-status-atrisk-fg">{Number(member.pendingEffortHours).toFixed(1)}h assigned effort awaiting approval</p>}
+          {Number(member.pendingEffortHours ?? 0) > 0 && <p className="text-xs text-muted-foreground">Projected workload after approval: {member.projectedWorkloadPercent ?? 0}%</p>}
+          <p className="text-xs text-muted-foreground">
+            Day {Number(member.dailyAvailableHours ?? 0).toFixed(1)}h · Week {Number(member.weeklyCapacityHours ?? 0).toFixed(1)}h · Sprint {Number(member.sprintCapacityHours ?? 0).toFixed(1)}h capacity · {Number(member.remainingCapacityHours ?? 0).toFixed(1)}h remaining capacity
+          </p>
           {member.email && <p className="text-xs text-muted-foreground">{member.email}</p>}
         </div>
 
@@ -154,9 +162,9 @@ export function TeamMemberDetailDialog({
                     key={t.id}
                     className="flex items-center justify-between gap-3 rounded-lg border border-border p-2.5"
                   >
-                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{t.title}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">{t.title ?? t.name ?? "Untitled task"}</span>
                     <Badge variant="outline" className="shrink-0 text-[10px]">
-                      {COLUMN_LABEL[t.column] ?? t.column}
+                      {COLUMN_LABEL[t.column] ?? ({ "not-started": "Not Started", "in-progress": "In Progress", review: "Review", done: "Done" }[t.status] ?? t.status ?? "Assigned")}
                     </Badge>
                   </li>
                 ))}

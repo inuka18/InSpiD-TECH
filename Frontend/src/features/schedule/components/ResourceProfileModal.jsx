@@ -33,6 +33,7 @@ export function ResourceProfileModal({ capacity, phases, capacityRecords = [], o
   const [leaveType, setLeaveType] = useState(capacity?.leaveType ?? "full-day");
   const [customHours, setCustomHours] = useState(String(capacity?.leaveHours ?? 8));
   const [leaveDate, setLeaveDate] = useState(dateInputValue(capacity?.leaveDate ?? TODAY));
+  const [submitError, setSubmitError] = useState("");
 
   const ratioPct = capacity ? Math.round((capacity.plannedHours / capacity.availableHours) * 100) : 0;
   const myTasks = useMemo(
@@ -54,10 +55,15 @@ export function ResourceProfileModal({ capacity, phases, capacityRecords = [], o
     [capacity, phases, capacityRecords, leaveType, customHours, selectedLeaveDate, settings]
   );
 
-  const handleApply = () => {
+  const handleApply = async () => {
     if (leaveType === "custom" && (!Number.isFinite(Number(customHours)) || Number(customHours) <= 0 || Number(customHours) > 24)) return;
-    const result = onApplyLeave?.({ leaveType, customHours: Number(customHours), leaveDate: selectedLeaveDate });
-    if (result) onOpenChange(false);
+    setSubmitError("");
+    try {
+      const result = await onApplyLeave?.({ leaveType, customHours: Number(customHours), leaveDate: selectedLeaveDate });
+      if (result) onOpenChange(false);
+    } catch (error) {
+      setSubmitError(error?.message || "Could not save leave.");
+    }
   };
 
   if (!capacity) return null;
@@ -135,6 +141,7 @@ export function ResourceProfileModal({ capacity, phases, capacityRecords = [], o
               <Button type="button" onClick={handleApply} disabled={!onApplyLeave || !leaveDate || (leaveType === "custom" && (!Number.isFinite(Number(customHours)) || Number(customHours) <= 0 || Number(customHours) > 24))} className="shrink-0">
                 Save leave and update schedule
               </Button>
+              {submitError && <p role="alert" className="basis-full text-sm text-destructive">{submitError}</p>}
               {capacity.offToday && (
                 <Badge variant="outline" className="self-center">
                   {getLeaveLabel(capacity.leaveType ?? "full-day", capacity.leaveHours)} leave active

@@ -139,7 +139,7 @@ module.exports = {
   servers: [{ url: '/api/v1' }],
   components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
   paths: {
-    '/auth/register': { post: op('auth', 'Register a TeamMember account', { scoped: 'public', body: { ...credentials, required: ['email', 'password', 'name'], properties: { ...credentials.properties, name: str, jobTitle: str } } }) },
+    '/auth/register': { post: op('auth', 'Register a PM or TeamMember account', { scoped: 'public', body: { ...credentials, required: ['email', 'password', 'name'], properties: { ...credentials.properties, name: str, jobTitle: str, role: { type: 'string', enum: ['PM', 'TeamMember'], default: 'TeamMember' } } } }) },
     '/auth/login': { post: op('auth', 'Log in, returns a JWT', { scoped: 'public', body: credentials }) },
     '/auth/me': { get: op('auth', 'Current user', { scoped: false }) },
 
@@ -347,7 +347,7 @@ module.exports = {
     '/projects/{projectId}/schedule/leaves/preview': { post: op('schedule', 'Preview leave impact and same-role task backups', { body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 } } } }) },
     '/projects/{projectId}/schedule/leaves': {
       get: op('schedule', 'List scheduled leave entries'),
-      post: op('schedule', 'Apply leave impact to unfinished tasks', { roles: 'PM', body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 } } } }),
+      post: op('schedule', 'Apply leave impact to unfinished tasks (PM can select a member; TeamMembers can select themselves)', { body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 } } } }),
     },
     '/projects/{projectId}/schedule/versions': {
       get: op('schedule', 'List saved schedule versions'),

@@ -53,6 +53,11 @@ export async function fetchScheduleTask(projectId, taskId) {
   ) ?? null;
 }
 
+export async function fetchScheduleTasks(projectId) {
+  if (!projectId) return [];
+  return api(`${schedulePath(projectId)}/tasks`);
+}
+
 // Save a persistent schedule snapshot in MongoDB.
 export async function saveScheduleVersion(projectId, label) {
   if (!projectId) throw new Error("Project ID is required.");
@@ -136,3 +141,4 @@ export async function deleteScheduleTask(projectId, taskId) {
     { method: "DELETE" }
   );
 }
+

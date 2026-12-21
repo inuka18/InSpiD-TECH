@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchMemberProfile } from "../services/memberProfileService";
 
-export function useMemberProfile(member, { allProjects, extraTeamForProject }) {
+export function useMemberProfile(member, { allProjects, teamForProject }) {
   const [data, setData] = useState({ projects: [], activity: [], actionItems: [] });
   const [loading, setLoading] = useState(false);
 
@@ -12,7 +12,7 @@ export function useMemberProfile(member, { allProjects, extraTeamForProject }) {
     }
     let cancelled = false;
     setLoading(true);
-    fetchMemberProfile({ member, allProjects, extraTeamForProject }).then((res) => {
+    fetchMemberProfile({ member, allProjects, teamForProject }).then((res) => {
       if (!cancelled) {
         setData(res);
         setLoading(false);
@@ -21,7 +21,7 @@ export function useMemberProfile(member, { allProjects, extraTeamForProject }) {
     return () => {
       cancelled = true;
     };
-  }, [member, allProjects, extraTeamForProject]);
+  }, [member, allProjects, teamForProject]);
 
   return { data, setData, loading };
 }

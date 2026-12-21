@@ -26,7 +26,7 @@ import { RENT_EASE_PROJECT_ID } from "../../data/mockRentEase";
 export function TeamPage() {
   const { activeProjectId, activeProject } = useActiveProject();
   const isRentEaseDemo = activeProjectId === RENT_EASE_PROJECT_ID;
-  const { allProjects, extraTeamForProject, inviteMember, removeMember } = useProject();
+  const { allProjects, teamForProject, extraTeamForProject, inviteMember, removeMember } = useProject();
   const { role, currentUser } = useRole();
   const { data: fetchedTeam, setData: setFetchedTeam, loading, error, reload } = useTeam(activeProjectId);
   const [actionError, setActionError] = useState("");
@@ -42,7 +42,7 @@ export function TeamPage() {
   const [selectedMember, setSelectedMember] = useState(null);
   const { data: profile, loading: profileLoading } = useMemberProfile(selectedMember, {
     allProjects,
-    extraTeamForProject,
+    teamForProject,
   });
 
   const members = fetchedTeam;
@@ -91,11 +91,26 @@ export function TeamPage() {
   };
 
   const isPM = role === ROLES.PM;
-  const memberTasks = selectedMember ? tasks.filter((task) => taskAssigneeIds(task).some((id) => String(id) === String(selectedMember.id))) : [];
+  const capacityByMemberId = new Map(capacity.map((record) => [record.memberId, record]));
   const isSelf = selectedMember?.id === currentUser?.id;
   const canSeeTasks = isPM || isSelf;
+  const selectedMemberCapacity = selectedMember ? capacityByMemberId.get(selectedMember.id) : null;
+  const selectedMemberTasks = selectedMember ? tasks.filter((task) => taskAssigneeIds(task).some((id) => String(id) === String(selectedMember.id))) : [];
+  const selectedMemberForDialog = selectedMember ? {
+    ...selectedMember,
+    workloadPercent: selectedMemberCapacity?.workloadPercent ?? 0,
+    assignedTasksCount: selectedMemberCapacity?.assignedTasksCount ?? selectedMemberTasks.length,
+    assignedEffortHours: selectedMemberCapacity?.assignedEffortHours ?? 0,
+    completedEffortHours: selectedMemberCapacity?.completedEffortHours ?? 0,
+    remainingEffortHours: selectedMemberCapacity?.remainingEffortHours ?? 0,
+    pendingEffortHours: selectedMemberCapacity?.pendingEffortHours ?? 0,
+    projectedWorkloadPercent: selectedMemberCapacity?.projectedWorkloadPercent ?? selectedMemberCapacity?.workloadPercent ?? 0,
+    sprintCapacityHours: selectedMemberCapacity?.sprintCapacityHours ?? selectedMemberCapacity?.availableHours ?? 0,
+    remainingCapacityHours: selectedMemberCapacity?.remainingCapacityHours ?? selectedMemberCapacity?.availableHours ?? 0,
+    dailyAvailableHours: selectedMemberCapacity?.dailyAvailableHours ?? 0,
+    weeklyCapacityHours: selectedMemberCapacity?.weeklyCapacityHours ?? 0,
+  } : null;
   const projectManagers = members.filter((member) => member.appRole === "pm").length;
-  const capacityByMemberId = new Map(capacity.map((record) => [record.memberId, record]));
   const averageUtilization = capacity.length
     ? Math.round(capacity.reduce((sum, record) => sum + (record.availableHours ? record.plannedHours / record.availableHours * 100 : 0), 0) / capacity.length)
     : 0;
@@ -279,8 +294,8 @@ export function TeamPage() {
       </div>
 
       <TeamMemberDetailDialog
-        member={selectedMember}
-        tasks={memberTasks}
+        member={selectedMemberForDialog}
+        tasks={selectedMemberTasks}
         canSeeTasks={canSeeTasks}
         profile={profile}
         profileLoading={profileLoading}
