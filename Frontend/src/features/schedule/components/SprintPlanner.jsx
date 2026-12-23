@@ -56,7 +56,7 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
   };
 
   return (
-    <div className="absolute right-0 top-full z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 text-left shadow-xl">
+    <div className="absolute right-0 top-full z-[60] mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 text-left shadow-xl">
       <div className="mb-4 flex items-center gap-2">
         <CalendarRange className="h-4 w-4 text-primary" />
         <div><h3 className="text-sm font-semibold">Sprint Planner</h3></div>

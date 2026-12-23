@@ -23,4 +23,5 @@ module.exports = {
   listVersions: wrap(async (req, res) => ok(res, await service.listVersions(req.params.projectId))),
   saveVersion: wrap(async (req, res) => ok(res, await service.saveVersion(req.params.projectId, req.body.label, req.user), 201)),
   getVersion: wrap(async (req, res) => ok(res, await service.getVersion(req.params.projectId, req.params.versionId))),
+  deleteVersion: wrap(async (req, res) => ok(res, await service.deleteVersion(req.params.projectId, req.params.versionId))),
 };

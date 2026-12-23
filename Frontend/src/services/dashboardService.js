@@ -2,12 +2,15 @@ import { STATUSES } from "../data/mockRequirements";
 import { fetchRequirements } from "./requirementsService";
 import { getTasksForProject } from "../data/mockSchedule";
 import { getTeamForProject } from "../data/mockTeam";
+import { RENT_EASE_PROJECT_ID } from "../data/mockRentEase";
+import { fetchScheduleTasks } from "./schedulePhasesService";
+import { fetchResourceCapacity } from "./gapDetectionService";
 import { getRetrospectivesForProject } from "../data/mockRetrospectives";
 import { mockActions, getDisplayStatus } from "../data/mockActions";
 import { SPRINT_LABELS } from "../data/mockCrossValidation";
 import { delay } from "./simulatedLatency";
 
-// Requirement data is real (API); the rest of the dashboard summary below is still mock data.
+// Dashboard cards use the same project scoped schedule and capacity data as their destination pages.
 export async function fetchRequirementsStatusBreakdown(projectId) {
   const scoped = await fetchRequirements(projectId);
   return STATUSES.map((status) => ({
@@ -22,13 +25,16 @@ export async function fetchDashboardSummary(projectId) {
   const requirements = await fetchRequirements(projectId);
   const atRisk = requirements.filter((r) => r.liveStatus === "At Risk").length;
 
-  const tasks = projectId ? getTasksForProject(projectId) : [];
-  const done = tasks.filter((tk) => tk.column === "done").length;
-  const inProgress = tasks.filter((tk) => tk.column === "in-progress").length;
+  const [tasks, capacity] = projectId === RENT_EASE_PROJECT_ID
+    ? [getTasksForProject(projectId), getTeamForProject(projectId)]
+    : projectId
+      ? await Promise.all([fetchScheduleTasks(projectId), fetchResourceCapacity(projectId)])
+      : [[], []];
+  const done = tasks.filter((task) => task.status === "done" || task.column === "done").length;
+  const inProgress = tasks.filter((task) => task.status === "in-progress" || task.column === "in-progress").length;
 
-  const team = projectId ? getTeamForProject(projectId) : [];
-  const avgWorkload = team.length
-    ? Math.round(team.reduce((sum, m) => sum + m.workloadPercent, 0) / team.length)
+  const avgWorkload = capacity.length
+    ? Math.round(capacity.reduce((sum, member) => sum + (Number(member.workloadPercent) || 0), 0) / capacity.length)
     : 0;
 
   const retros = projectId ? getRetrospectivesForProject(projectId) : [];
@@ -59,7 +65,7 @@ export async function fetchDashboardSummary(projectId) {
       id: "team",
       title: "Team",
       description: "Roster, roles, and current workload for everyone staffed on this project.",
-      metricLabel: `${team.length} team members`,
+      metricLabel: `${capacity.length} team members`,
       subMetricLabel: `${avgWorkload}% avg capacity`,
       to: `/projects/${projectId}/team`,
     },

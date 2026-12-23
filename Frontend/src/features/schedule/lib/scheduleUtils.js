@@ -76,6 +76,9 @@ export function isSameDay(a, b) {
 }
 
 export function isOnLeaveOnDate(resource, date) {
+  if (resource.leaveEntries?.length) {
+    return resource.leaveEntries.some((leave) => isSameDay(leave.leaveDate, date));
+  }
   const leaveStart = resource.leaveDate ? new Date(resource.leaveDate) : resource.offToday ? TODAY : null;
   if (!leaveStart || Number.isNaN(leaveStart.getTime())) return false;
   // returnDate is the first day back at work, so treat it as an exclusive end.

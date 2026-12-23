@@ -13,6 +13,8 @@ const DEFAULT_SETTINGS = { workdays: [1, 2, 3, 4, 5], hoursPerDay: 8, startHour:
 const dateOf = (value) => new Date(value);
 const startOfDay = (value) => { const date = dateOf(value); date.setHours(0, 0, 0, 0); return date; };
 const endOfDay = (value) => { const date = dateOf(value); date.setHours(23, 59, 59, 999); return date; };
+const dateKey = (value) => dateOf(value).toISOString().slice(0, 10);
+const isSpecialHoliday = (value, settings) => (settings.specialHolidays ?? []).some((holiday) => dateKey(holiday.date) === dateKey(value));
 
 function apiTask(task, requirementTitles = new Map()) {
   const assigneeIds = (task.assigneeIds ?? []).map(String);
@@ -91,7 +93,7 @@ function sprintWindow(anchor, number, settings) {
   const end = new Date(start.getTime() + (settings.sprintDays - 1) * DAY_MS);
   let workdays = 0;
   for (let day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) {
-    if (settings.workdays.includes(day.getDay())) workdays += 1;
+    if (settings.workdays.includes(day.getDay()) && !isSpecialHoliday(day, settings)) workdays += 1;
   }
   return { start, end: endOfDay(end), capacityMinutes: workdays * settings.hoursPerDay * 60 };
 }
@@ -99,7 +101,7 @@ function sprintWindow(anchor, number, settings) {
 function normalizeWorkingStart(value, settings) {
   let cursor = dateOf(value);
   for (let i = 0; i < 370; i += 1) {
-    if (!settings.workdays.includes(cursor.getDay())) {
+    if (!settings.workdays.includes(cursor.getDay()) || isSpecialHoliday(cursor, settings)) {
       cursor.setDate(cursor.getDate() + 1);
       cursor.setHours(settings.startHour ?? 9, 0, 0, 0);
       continue;
@@ -350,7 +352,30 @@ async function deleteTask(projectId, taskId) {
 }
 
 async function updateSettings(projectId, body) {
+  const previous = await getSettings(projectId);
   const settings = await ScheduleSettings.findOneAndUpdate({ projectId }, { $set: body, $setOnInsert: { projectId } }, { new: true, upsert: true, runValidators: true }).lean();
+  const previousHolidays = new Set((previous.specialHolidays ?? []).map((holiday) => dateKey(holiday.date)));
+  const addedHolidays = (settings.specialHolidays ?? []).filter((holiday) => !previousHolidays.has(dateKey(holiday.date)));
+  if (addedHolidays.length) {
+    const tasks = await getTasks(projectId);
+    const ordered = topologicalTasks(tasks);
+    const changed = new Set();
+    for (const task of ordered) {
+      if (task.status === 'done') continue;
+      const overlappingHolidays = addedHolidays
+        .filter((holiday) => dateOf(task.start) <= endOfDay(holiday.date) && dateOf(task.end) >= startOfDay(holiday.date))
+        .sort((a, b) => dateOf(a.date) - dateOf(b.date));
+      if (!overlappingHolidays.length) continue;
+      const holidayEnd = endOfDay(overlappingHolidays[overlappingHolidays.length - 1].date);
+      const start = normalizeWorkingStart(new Date(holidayEnd.getTime() + 1), settings);
+      const end = addWorkingMinutes(start, remainingMinutes(task), settings);
+      task.start = start;
+      task.end = end;
+      changed.add(task.taskId);
+      await ScheduleTask.updateOne({ projectId, taskId: task.taskId, status: { $ne: 'done' } }, { $set: { start, end } });
+    }
+    if (changed.size) await propagateDependencies(projectId, [...changed], settings);
+  }
   return settings;
 }
 
@@ -542,6 +567,12 @@ async function getVersion(projectId, versionId) {
   return { id: String(version._id), projectId, label: version.label, createdBy: String(version.createdBy), createdAt: version.createdAt, settings: version.settings, tasks: version.tasks };
 }
 
+async function deleteVersion(projectId, versionId) {
+  const deleted = await ScheduleVersion.findOneAndDelete({ _id: versionId, projectId }).lean();
+  if (!deleted) throw new AppError(404, 'NOT_FOUND', 'Schedule version not found');
+  return { id: String(deleted._id), projectId, deleted: true };
+}
+
 async function listLeaves(projectId) {
   const rows = await ScheduleLeave.find({ projectId }).populate('memberId', 'name email jobTitle').sort({ leaveDate: -1 }).lean();
   return rows.map((leave) => ({
@@ -706,4 +737,4 @@ async function approveProject(projectId, body, actor) {
   return { projectId, approvalStatus: decision, taskCount: tasks.length, historyId: String(record._id), reviewedAt: record.createdAt };
 }
 
-module.exports = { getSchedule, listTasks, createTask, importTasks, updateTask, deleteTask, getSettings, updateSettings, previewPlan, applyPlan, previewLeave, applyLeave, listLeaves, listVersions, saveVersion, getVersion, approveTask, approveDuration, detectStaleApprovals, approveProject };
+module.exports = { getSchedule, listTasks, createTask, importTasks, updateTask, deleteTask, getSettings, updateSettings, previewPlan, applyPlan, previewLeave, applyLeave, listLeaves, listVersions, saveVersion, getVersion, deleteVersion, approveTask, approveDuration, detectStaleApprovals, approveProject };

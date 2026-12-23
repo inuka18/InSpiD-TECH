@@ -82,8 +82,10 @@ export function WeekViewPage() {
   const days = useMemo(
     () => Array.from({ length: 7 }, (_, index) => {
       const date = addDays(weekStart, index);
-      return { date, tasks: flattenTasks(phases).filter((task) => isTaskActiveOn(task, date)) };
-    }).filter(({ date }) => workCalendar.workdays.includes(date.getDay())),
+      const dayKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === dayKey);
+      return { date, specialHoliday, tasks: flattenTasks(phases).filter((task) => isTaskActiveOn(task, date)) };
+    }).filter(({ date, specialHoliday }) => workCalendar.workdays.includes(date.getDay()) || specialHoliday),
     [phases, weekStart, workCalendar]
   );
   const leaveAssignments = useMemo(() => {
@@ -207,11 +209,12 @@ export function WeekViewPage() {
               <CardContent className="p-0">
                 <div className="overflow-x-auto bg-muted/20 p-3 sm:p-4">
                   <div className="grid min-w-[1000px] gap-3" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-                    {days.map(({ date, tasks }) => (
+                    {days.map(({ date, specialHoliday, tasks }) => (
                       <section key={date.toISOString()} className={`min-h-[310px] overflow-hidden rounded-xl border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${isSameDay(date, TODAY) ? "border-primary/40 ring-1 ring-primary/15" : "border-border/80"}`}>
                         <button type="button" onClick={() => handleSelectDay(date)} className={`w-full min-h-[78px] border-b px-3 py-3 text-left transition-colors hover:bg-primary/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${isSameDay(date, TODAY) ? "border-primary/15 bg-primary/[0.07]" : "border-border/70 bg-muted/20"}`}>
                           <div className="flex items-center justify-between gap-1"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{date.toLocaleDateString(undefined, { weekday: "long" })}</p>{isSameDay(date, TODAY) && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[9px] font-semibold text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">Today</span>}</div>
                           <div className="mt-1 flex items-end justify-between"><p className="text-lg font-semibold leading-none text-foreground">{date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</p><span className="text-[10px] font-medium text-muted-foreground">{tasks.length} task{tasks.length === 1 ? "" : "s"}</span></div>
+                          {specialHoliday && <p className="mt-2 truncate rounded bg-fuchsia-100 px-2 py-1 text-[10px] font-semibold text-fuchsia-800" title={specialHoliday.name}>Special holiday: {specialHoliday.name}</p>}
                         </button>
                         <div className="min-h-48 space-y-2 p-2.5">
                           {tasks.length === 0 ? (

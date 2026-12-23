@@ -127,7 +127,9 @@ function nextWorkingStart(date, settings) {
   cursor.setSeconds(0, 0);
 
   for (let i = 0; i < 14; i += 1) {
-    if (settings.workdays.includes(cursor.getDay())) {
+    const dayKey = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+    const isHoliday = (settings.specialHolidays ?? []).some((holiday) => String(holiday.date).slice(0, 10) === dayKey);
+    if (settings.workdays.includes(cursor.getDay()) && !isHoliday) {
       const open = new Date(cursor);
       open.setHours(settings.startHour, 0, 0, 0);
 
