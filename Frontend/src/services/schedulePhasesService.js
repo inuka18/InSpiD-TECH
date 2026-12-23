@@ -84,6 +84,11 @@ export async function fetchScheduleVersion(projectId, versionId) {
   );
 }
 
+export async function deleteScheduleVersion(projectId, versionId) {
+  if (!projectId || !versionId) throw new Error("Project ID and version ID are required.");
+  return api(`${schedulePath(projectId)}/versions/${encodeURIComponent(versionId)}`, { method: "DELETE" });
+}
+
 // Persist schedule task changes in MongoDB.
 export async function updateScheduleTask(projectId, taskId, changes) {
   if (!projectId || !taskId) {

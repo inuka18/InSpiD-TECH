@@ -70,9 +70,9 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const { settings, setSettings } = useWorkCalendar();
   const [holidayDate, setHolidayDate] = useState("");
   const [holidayName, setHolidayName] = useState("");
-  const { pushHistory, refreshSchedule } = useScheduleHistory();
+  const { pushHistory, refreshSchedule, activeVersion } = useScheduleHistory();
   const { role } = useRole();
-  const canReschedule = role === ROLES.PM;
+  const canReschedule = role === ROLES.PM && !activeVersion;
 
 
   useEffect(() => {
@@ -90,7 +90,13 @@ export function CalendarView({ projectId, project, onOpenDay }) {
     };
 
     capacity.forEach((member) => {
-      if (member.leaveDate) addLeave(member.leaveDate, member.name, "Leave");
+      if (member.leaveEntries?.length) {
+        member.leaveEntries.forEach((leave) => addLeave(
+          leave.leaveDate,
+          member.name,
+          leave.leaveType === "half-day" ? "Half-day leave" : "Leave"
+        ));
+      } else if (member.leaveDate) addLeave(member.leaveDate, member.name, "Leave");
       else if (member.offToday) addLeave(calendarToday, member.name, "Leave");
     });
     tasks.forEach((task) => {
@@ -232,7 +238,7 @@ export function CalendarView({ projectId, project, onOpenDay }) {
         if (!holidayDate || !name) return;
         const holidays = (settings.specialHolidays ?? []).filter((holiday) => dateKey(holiday.date) !== holidayDate);
         const saved = await setSettings({ ...settings, specialHolidays: [...holidays, { date: `${holidayDate}T00:00:00.000Z`, name }] });
-        if (saved) { setHolidayDate(""); setHolidayName(""); }
+        if (saved) { setHolidayDate(""); setHolidayName(""); refreshSchedule(); }
       }}>
         <div className="mr-auto"><p className="text-sm font-semibold">Special holidays</p><p className="text-xs text-muted-foreground">Add a project holiday to mark it on this calendar.</p></div>
         <label className="grid gap-1 text-xs text-muted-foreground">Date<input required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>

@@ -74,6 +74,8 @@ export function DayViewPage() {
     () => flattenTasks(phases).filter((t) => isTaskActiveOn(t, viewDate)),
     [phases, viewDate, workCalendar]
   );
+  const viewDateKey = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, "0")}-${String(viewDate.getDate()).padStart(2, "0")}`;
+  const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === viewDateKey);
   const delayedTasks = dayTasks.filter(isAtRisk);
   const peopleCount = new Set(dayTasks.flatMap(taskAssigneeIds)).size;
   const offToday = capacity.filter(
@@ -96,6 +98,7 @@ export function DayViewPage() {
         <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
           <div>
             <CardTitle className="text-base">{formatDayOfWeek(viewDate)}</CardTitle>
+            {specialHoliday && <Badge className="mt-2 border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800">Special holiday: {specialHoliday.name}</Badge>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="outline" size="sm" onClick={() => setViewDate((d) => addDays(d, -1))}>

@@ -28,5 +28,6 @@ router.get('/leaves', validate({ params: projectParams }), c.listLeaves);
 router.get('/versions', validate({ params: projectParams }), c.listVersions);
 router.post('/versions', requireRole('PM'), validate({ params: projectParams, body: saveVersionBody }), c.saveVersion);
 router.get('/versions/:versionId', validate({ params: versionParams }), c.getVersion);
+router.delete('/versions/:versionId', requireRole('PM'), validate({ params: versionParams }), c.deleteVersion);
 
 module.exports = router;

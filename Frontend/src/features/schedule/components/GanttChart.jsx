@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Maximize2, Minimize2, GanttChartSquare, Diamond, Circle } from "lucide-react";
 import { createPortal } from "react-dom";
 import { TaskBar } from "./TaskBar";
@@ -24,7 +24,7 @@ const PHASE_H  = 32;
 const ROW_H    = 48;
 
 // Fixed-width columns (short, fixed-format content). Name and Resource are
-// flexible â€” see the flex-basis classes used directly in the header/row markup.
+// flexible — see the flex-basis classes used directly in the header/row markup.
 const FIXED_COLS = {
   num:      { label: "#",      w: 38, align: "center" },
   duration: { label: "Span",   w: 52, align: "center" },
@@ -133,7 +133,7 @@ function StatusDot({ task, isPM, onChangeStatus }) {
   );
 }
 
-// â”€â”€ Core chart body (shared between inline + fullscreen) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------ Core chart body (shared between inline + fullscreen) ------------------------------------------------------------------
 function GanttBody({
   flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
   rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
@@ -151,8 +151,8 @@ function GanttBody({
     <div className={cn("w-full min-w-0 overflow-hidden rounded-xl", fullscreen && "h-full")}>
     <div className={cn("flex w-full min-w-0 overflow-hidden rounded-xl border border-border bg-card text-xs shadow-sm", fullscreen && "h-full")}>
 
-      {/* â”€â”€ Left label column â€” responsive width so Name/Resource get real room
-           but the timeline pane never gets squeezed down to nothing â”€â”€ */}
+      {/* ------ Left label column — responsive width so Name/Resource get real room
+           but the timeline pane never gets squeezed down to nothing ------ */}
       <div className="relative z-20 flex shrink-0 basis-[46%] min-w-[260px] max-w-[700px] flex-col bg-card shadow-[5px_0_12px_-8px_rgba(15,23,42,0.32)] xl:min-w-[560px]">
 
         {/* Column headers */}
@@ -238,7 +238,7 @@ function GanttBody({
               <div className="flex shrink-0 items-center justify-center border-r border-border/30 text-[10px] font-medium tabular-nums text-muted-foreground/70" style={{ width: FIXED_COLS.num.w }}>
                 {String(num).padStart(2, "0")}
               </div>
-              {/* Task Name â€” flexible, gets whatever room the panel has */}
+              {/* Task Name — flexible, gets whatever room the panel has */}
               <div className="flex min-w-[90px] flex-[2] items-center gap-1.5 border-r border-border/30 px-2 xl:min-w-[180px] xl:gap-2 xl:px-3">
                 <StatusDot task={task} isPM={isPM} onChangeStatus={handleChangeStatus} />
                 {(isPM || task.milestone) && <button type="button" aria-label={task.milestone ? `Remove milestone from ${task.name}` : `Mark ${task.name} as milestone`} aria-pressed={Boolean(task.milestone)} title={task.milestone ? "Milestone - click to remove" : "Mark as milestone"} onClick={(event) => { event.stopPropagation(); if (isPM) handleToggleMilestone(task); }} className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-primary", isPM && "hover:bg-muted")}>
@@ -266,7 +266,7 @@ function GanttBody({
               <div className={cn("hidden shrink-0 items-center border-r border-border/30 px-2 text-[10px] tabular-nums xl:flex", isTaskLate ? "text-red-600 dark:text-red-400" : "text-foreground")} style={{ width: FIXED_COLS.finish.w }}>
                 {formatShortDate(task.end)}
               </div>
-              {/* Resource â€” flexible */}
+              {/* Resource — flexible */}
               <div className="flex min-w-[85px] flex-1 items-center gap-1 px-1.5 xl:min-w-[125px] xl:flex-[1.3] xl:gap-2 xl:px-3">
                 {resourceRecord && onSelectResource ? (
                   <button
@@ -290,7 +290,7 @@ function GanttBody({
         })}
       </div>
 
-      {/* â”€â”€ Right timeline â”€â”€ */}
+      {/* ------ Right timeline ------ */}
       <div className={cn("relative min-w-0 flex-1 overflow-x-auto bg-card scrollbar-thin", fullscreen && "overflow-y-auto")}>
         <div className="relative" ref={containerRef} style={{ width: usesPx ? `${coordWidth}px` : "100%" }}>
 
@@ -428,14 +428,14 @@ function GanttBody({
   );
 }
 
-// â”€â”€ Fullscreen overlay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------ Fullscreen overlay ------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 function FullscreenGantt({ onClose, children }) {
   return createPortal(
     <div className="fixed inset-0 z-[100] flex flex-col bg-background">
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card px-4 shadow-sm">
         <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <GanttChartSquare className="h-4 w-4 text-muted-foreground" />
-          Project schedule â€” Full Screen
+          Project schedule — Full Screen
         </span>
         <button
           type="button"
@@ -454,7 +454,7 @@ function FullscreenGantt({ onClose, children }) {
   );
 }
 
-// â”€â”€ Main export â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------ Main export ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelectResource, capacity, pxPerDay, isPM = true, groupByRequirement = false, groupByPhaseRequirement = false, projectId }) {
   const { settings: workCalendar } = useWorkCalendar();
   const [projectTeam, setProjectTeam] = useState([]);
@@ -462,7 +462,8 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const [renderTick, bump]        = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const forceRender = () => bump((n) => n + 1);
-  const { pushHistory, refreshSchedule } = useScheduleHistory();
+  const { pushHistory, refreshSchedule, activeVersion } = useScheduleHistory();
+  const canEditSchedule = isPM && !activeVersion;
   useEffect(() => {
     let cancelled = false;
     fetchProjectTeam(projectId)
@@ -677,7 +678,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const bodyProps = {
     flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
     rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
-    dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM,
+    dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM: canEditSchedule,
     teamById,
     handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
     workCalendar,

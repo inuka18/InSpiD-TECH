@@ -20,8 +20,8 @@ import {
   deleteScheduleTask,
   fetchScheduleTasks,
 } from "../../../services/schedulePhasesService";
-import { useRequirements } from "../../../hooks/useRequirements";
 import { ResourceAvatar } from "./ResourceAvatar";
+import { useRequirements } from "../../../hooks/useRequirements";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "../../../components/ui/dialog";
@@ -162,10 +162,10 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
 }
 
 export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: providedProjectId }) {
-  const { pushHistory, saveVersion, refreshSchedule, refreshToken } = useScheduleHistory();
+  const { pushHistory, saveVersion, refreshSchedule, refreshToken, activeVersion } = useScheduleHistory();
   const { settings: workCalendar } = useWorkCalendar();
   const { role } = useRole();
-  const canEdit = isPM ?? role === ROLES.PM;
+  const canEdit = !activeVersion && (isPM ?? role === ROLES.PM);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [owner, setOwner] = useState("all");

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { LayoutDashboard, CalendarClock, CalendarDays, CalendarRange, Route, Calendar, Undo2 } from "lucide-react";
+import { LayoutDashboard, CalendarClock, CalendarDays, CalendarRange, Route, Calendar, Undo2, History } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import { useActiveProject } from "../../hooks/useActiveProject";
@@ -26,7 +26,7 @@ function ScheduleLayoutInner() {
   const { role } = useRole();
   const isPM = role === ROLES.PM;
   const { pathname } = useLocation();
-  const { undo, canUndo, lastLabel, refreshToken } = useScheduleHistory();
+  const { undo, canUndo, lastLabel, refreshToken, activeVersion, toggleVersionView } = useScheduleHistory();
   const [calendarView, setCalendarView] = useState(false);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
@@ -60,7 +60,7 @@ function ScheduleLayoutInner() {
             )}
             {isPM && (
               <div className="relative">
-                <Button variant={plannerOpen ? "default" : "outline"} size="sm" className={!plannerOpen ? "border-border/80 bg-background shadow-sm" : "shadow-sm"} onClick={() => setPlannerOpen((open) => !open)} aria-expanded={plannerOpen}>
+                <Button variant={plannerOpen ? "default" : "outline"} size="sm" className={!plannerOpen ? "border-border/80 bg-background shadow-sm" : "shadow-sm"} onClick={() => setPlannerOpen((open) => !open)} aria-expanded={plannerOpen} disabled={Boolean(activeVersion)} title={activeVersion ? "Return to the live schedule to edit planning settings" : undefined}>
                   <CalendarRange className="h-4 w-4" />
                   Sprint Planner
                 </Button>
@@ -78,6 +78,11 @@ function ScheduleLayoutInner() {
             </Button>
           </div>
         </div>
+
+      {activeVersion && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950">
+        <div className="flex min-w-0 items-center gap-2 text-sm"><History className="h-4 w-4 shrink-0" /><span className="font-semibold">Viewing saved version:</span><span className="truncate">{activeVersion.label}</span></div>
+        <Button variant="outline" size="sm" onClick={() => toggleVersionView(activeVersion.id)}>Back to live schedule</Button>
+      </div>}
 
         <div className="mt-5 flex gap-1 overflow-x-auto border-b border-border/80 scrollbar-thin">
           {SUB_NAV.map(({ to, label, icon: Icon }) => (

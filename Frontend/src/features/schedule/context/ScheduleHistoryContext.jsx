@@ -10,6 +10,8 @@ import {
 import {
   saveScheduleVersion,
   fetchScheduleVersions,
+  fetchScheduleVersion,
+  deleteScheduleVersion,
 } from "../../../services/schedulePhasesService";
 
 const ScheduleHistoryContext = createContext(null);
@@ -20,6 +22,8 @@ export function ScheduleHistoryProvider({ children, projectId }) {
   const [refreshToken, setRefreshToken] = useState(0);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionError, setVersionError] = useState(null);
+  const [activeVersion, setActiveVersion] = useState(null);
+  const [versionLoading, setVersionLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +61,10 @@ export function ScheduleHistoryProvider({ children, projectId }) {
       cancelled = true;
     };
   }, [projectId, refreshToken]);
+
+  useEffect(() => {
+    setActiveVersion(null);
+  }, [projectId]);
 
   const pushHistory = useCallback((label, restore) => {
     setStack((prev) => [...prev, { label, restore }]);
@@ -96,6 +104,31 @@ export function ScheduleHistoryProvider({ children, projectId }) {
     [projectId]
   );
 
+  const toggleVersionView = useCallback(async (versionId) => {
+    if (activeVersion?.id === versionId) {
+      setActiveVersion(null);
+      return;
+    }
+    setVersionLoading(true);
+    setVersionError(null);
+    try {
+      const version = await fetchScheduleVersion(projectId, versionId);
+      setActiveVersion(version);
+    } catch (error) {
+      setVersionError(error.message || "Could not load saved schedule version.");
+      throw error;
+    } finally {
+      setVersionLoading(false);
+    }
+  }, [activeVersion, projectId]);
+
+  const deleteVersion = useCallback(async (versionId) => {
+    await deleteScheduleVersion(projectId, versionId);
+    setVersions((current) => current.filter((version) => version.id !== versionId));
+    setActiveVersion((current) => current?.id === versionId ? null : current);
+    setRefreshToken((token) => token + 1);
+  }, [projectId]);
+
   const value = useMemo(
     () => ({
       pushHistory,
@@ -108,6 +141,10 @@ export function ScheduleHistoryProvider({ children, projectId }) {
       versionsLoading,
       versionError,
       saveVersion,
+      activeVersion,
+      versionLoading,
+      toggleVersionView,
+      deleteVersion,
     }),
     [
       pushHistory,
@@ -119,6 +156,10 @@ export function ScheduleHistoryProvider({ children, projectId }) {
       versionsLoading,
       versionError,
       saveVersion,
+      activeVersion,
+      versionLoading,
+      toggleVersionView,
+      deleteVersion,
     ]
   );
 
