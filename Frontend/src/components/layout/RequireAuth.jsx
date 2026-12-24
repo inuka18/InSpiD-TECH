@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { Loader2 } from "lucide-react";
 import { useRole } from "../../context/RoleContext";
+import { LogoLoader } from "./LogoLoader";
 
 // Gate for the whole app shell: nothing renders without a signed-in user.
 // While a stored token is being validated (GET /auth/me) a spinner shows, so a page refresh does not
@@ -12,7 +12,7 @@ export function RequireAuth() {
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin" aria-label="Checking your session" />
+        <LogoLoader label="Checking your session" />
       </div>
     );
   }

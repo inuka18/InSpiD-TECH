@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { History } from "lucide-react";
 import { fetchProfileChanges } from "../../../services/teamService";
 
 function describeChanges(previousSkills = [], updatedSkills = []) {
@@ -23,9 +24,14 @@ function ChangeGroup({ title, skills, tone }) {
     removed: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200",
     changed: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200",
   };
+  const headingTones = {
+    added: "text-emerald-700 dark:text-emerald-300",
+    removed: "text-rose-700 dark:text-rose-300",
+    changed: "text-amber-700 dark:text-amber-300",
+  };
   return (
     <div>
-      <p className="mb-1.5 text-xs font-medium text-muted-foreground">{title}</p>
+      <p className={`mb-1.5 text-xs font-semibold ${headingTones[tone]}`}>{title}</p>
       <div className="flex flex-wrap gap-1.5">
         {skills.map((skill) => (
           <span key={skill.name.toLowerCase()} className={`rounded-full border px-2.5 py-1 text-xs ${tones[tone]}`}>
@@ -72,24 +78,26 @@ export function ProfileChangeHistory({ projectId }) {
 
   return (
     <section className="mt-10 border-t border-border pt-8">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight">Skill change history</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Changes recorded for this project only.</p>
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><History className="h-4 w-4" /></span>
+            <h3 className="text-lg font-semibold tracking-tight">Skill change history</h3>
+          </div>
         </div>
-        {!loading && !error && result.total > 0 && <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{result.total} change{result.total === 1 ? "" : "s"}</span>}
+        {!loading && !error && result.total > 0 && <span className="rounded-full border border-primary/15 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary">{result.total} update{result.total === 1 ? "" : "s"}</span>}
       </div>
       {loading && <p className="mt-4 text-sm text-muted-foreground">Loading changes...</p>}
       {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
       {!loading && !error && result.items.length === 0 && <p className="mt-4 text-sm text-muted-foreground">No skill changes recorded for this project.</p>}
-      <div className="mt-4 space-y-3">
+      <div className="space-y-3">
         {result.items.map((change, index) => {
           const summary = describeChanges(change.previousSkills, change.updatedSkills);
           return (
-            <article key={`${change.memberId}-${change.changedAt}-${index}`} className="rounded-lg border border-border bg-card p-4 sm:p-5">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <article key={`${change.memberId}-${change.changedAt}-${index}`} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/20 px-4 py-3 sm:px-5">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-xs font-bold text-primary">
                     {change.memberName?.trim().split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "?"}
                   </span>
                   <div className="min-w-0">
@@ -99,17 +107,17 @@ export function ProfileChangeHistory({ projectId }) {
                     </time>
                   </div>
                 </div>
-                <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">Skill update</span>
+                <span className="rounded-full border border-primary/15 bg-background px-2.5 py-1 text-xs font-medium text-primary">Skill update</span>
               </div>
               {(summary.added.length || summary.removed.length || summary.changed.length) ? (
-                <div className="space-y-3">
+                <div className="space-y-3 px-4 py-4 sm:px-5">
                   <ChangeGroup title="Added" skills={summary.added} tone="added" />
                   <ChangeGroup title="Removed" skills={summary.removed} tone="removed" />
                   <ChangeGroup title="Experience level changed" skills={summary.changed} tone="changed" />
                 </div>
-              ) : <p className="text-sm text-muted-foreground">No skill differences recorded.</p>}
-              <details className="mt-4 border-t border-border pt-3">
-                <summary className="cursor-pointer text-sm font-medium text-primary">View previous and updated skills</summary>
+              ) : <p className="px-4 py-4 text-sm text-muted-foreground">No skill differences recorded.</p>}
+              <details className="border-t border-border px-4 py-3 sm:px-5">
+                <summary className="cursor-pointer text-sm font-semibold text-primary">View previous and updated skills</summary>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <SkillList title="Previous skills" skills={change.previousSkills} />
                   <SkillList title="Updated skills" skills={change.updatedSkills} />
