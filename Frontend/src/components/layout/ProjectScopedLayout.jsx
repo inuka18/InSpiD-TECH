@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, useParams } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useProject } from "../../context/ProjectContext";
+import { LogoLoader } from "./LogoLoader";
 import { ScheduleHistoryProvider } from "../../features/schedule/context/ScheduleHistoryContext";
 import { WorkCalendarProvider } from "../../features/schedule/context/WorkCalendarContext";
 
@@ -19,7 +20,7 @@ export function ProjectScopedLayout() {
   if (loading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin" aria-label="Loading project" />
+        <LogoLoader label="Loading project" />
       </div>
     );
   }

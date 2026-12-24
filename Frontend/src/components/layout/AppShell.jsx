@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useParams } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { Sheet, SheetContent } from "../ui/sheet";
 import { useTheme } from "../../context/ThemeContext";
 import { useProject } from "../../context/ProjectContext";
+import { LogoLoader } from "./LogoLoader";
 
 // Global (non-project-scoped) routes are matched by exact/simple prefix.
 // Anything under /projects/:projectId/... is matched by stripping the id
@@ -49,6 +50,15 @@ export function AppShell() {
   const { projectId } = useParams();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const location = useLocation();
+  const [navigationLoading, setNavigationLoading] = useState(false);
+  const lastLocationKey = useRef(location.key);
+  useEffect(() => {
+    if (lastLocationKey.current === location.key) return undefined;
+    lastLocationKey.current = location.key;
+    setNavigationLoading(true);
+    const timeout = window.setTimeout(() => setNavigationLoading(false), 420);
+    return () => window.clearTimeout(timeout);
+  }, [location.key]);
   const projectName = projectId ? projects.find((p) => p.id === projectId)?.name : undefined;
   const title = useMemo(
     () => getTitle(location.pathname, projectName),
@@ -72,7 +82,12 @@ export function AppShell() {
           theme={theme}
           onToggleTheme={toggleTheme}
         />
-        <main className="flex-1 overflow-y-auto scrollbar-thin">
+        <main className="relative flex-1 overflow-y-auto scrollbar-thin">
+          {navigationLoading && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-background/60 backdrop-blur-[1px]">
+              <LogoLoader label="Loading page" />
+            </div>
+          )}
           <div className="mx-auto w-full max-w-[1600px] animate-fade-in px-4 py-6 sm:px-6 lg:px-8">
             <Outlet />
           </div>
