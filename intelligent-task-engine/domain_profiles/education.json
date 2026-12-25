@@ -1,0 +1,42 @@
+{
+  "domain_id": "education",
+  "domain_name": "Education and Learning Software",
+  "description": "Requirements for learning platforms, courses, enrollment, assessments, and learner progress",
+  "actions": {
+    "create": ["create", "add", "publish"],
+    "update": ["update", "edit", "revise"],
+    "delete": ["delete", "remove", "archive"],
+    "retrieve": ["retrieve", "fetch", "view", "load"],
+    "display": ["display", "show", "present"],
+    "enroll": ["enroll", "register", "sign up"],
+    "assign": ["assign", "allocate", "set"],
+    "assess": ["assess", "evaluate", "grade", "score"],
+    "track": ["track", "monitor", "record progress"],
+    "notify": ["notify", "alert", "send"]
+  },
+  "roles": [
+    {"name": "Learning Platform Backend Developer", "aliases": ["education backend engineer"], "skills": ["course services", "enrollment api", "learning records"]},
+    {"name": "Learning Experience Frontend Developer", "aliases": ["education ui developer"], "skills": ["learner interface", "course player", "accessible web interface"]},
+    {"name": "Learning Platform Administrator", "aliases": ["lms administrator"], "skills": ["course configuration", "user enrollment", "learning platform operations"]},
+    {"name": "Education QA Engineer", "aliases": ["learning systems tester"], "skills": ["course workflow testing", "assessment testing", "learner progress testing"]},
+    {"name": "Data and Reporting Engineer", "aliases": ["education data engineer"], "skills": ["learning analytics", "progress reporting", "assessment data"]}
+  ],
+  "dependency_rules": [
+    {"before": "create", "after": "enroll", "reason": "A course or learning activity must be available before a learner can enroll in it."},
+    {"before": "enroll", "after": "assign", "reason": "Learners generally need an active enrollment before course work is assigned to them."},
+    {"before": "assess", "after": "track", "reason": "Assessment outcomes should be recorded before progress summaries are updated."},
+    {"before": "update", "after": "notify", "reason": "Learners should be notified after relevant course or assignment changes are saved."}
+  ],
+  "task_templates": {
+    "create": ["Configure course content and required metadata", "Validate publication requirements", "Publish the course to the intended audience"],
+    "enroll": ["Check learner eligibility and course availability", "Create the enrollment record", "Show enrollment status to the learner"],
+    "assess": ["Load the assessment and scoring criteria", "Evaluate submitted learner work", "Store results and provide authorized feedback"],
+    "track": ["Collect learner activity and assessment results", "Update progress using defined completion rules", "Display progress to authorized users"]
+  },
+  "quality_rules": {
+    "minimum_task_name_length": 8,
+    "require_description": true,
+    "require_role": true,
+    "require_requirement_traceability": true
+  }
+}

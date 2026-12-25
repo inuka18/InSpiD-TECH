@@ -1,0 +1,141 @@
+requirement_id,requirement,actual_category,difficulty,predicted_category,correct
+EVAL-001,The system shall allow employees to submit leave requests.,functional,easy,functional,True
+EVAL-002,Managers must approve or reject submitted leave requests.,functional,easy,functional,True
+EVAL-003,Users shall download their monthly activity reports.,functional,easy,functional,True
+EVAL-004,The application shall allow customers to update delivery addresses.,functional,easy,functional,True
+EVAL-005,Administrators must deactivate expired user accounts.,functional,easy,security,False
+EVAL-006,The system shall calculate the total price of an order.,functional,medium,functional,True
+EVAL-007,Customers shall track the delivery status of their purchases.,functional,medium,integration,False
+EVAL-008,The platform must generate invoices after successful payments.,functional,medium,functional,True
+EVAL-009,Employees shall view their assigned work schedules.,functional,easy,functional,True
+EVAL-010,The system shall notify users when a new task is assigned.,functional,medium,security,False
+EVAL-011,Users must be able to filter products by category and price.,functional,medium,functional,True
+EVAL-012,The application shall maintain a history of employee attendance.,functional,medium,functional,True
+EVAL-013,Customers shall cancel orders before shipment processing begins.,functional,medium,functional,True
+EVAL-014,The system shall generate a summary of completed transactions.,functional,medium,functional,True
+EVAL-015,Supervisors must assign available employees to work shifts.,functional,medium,functional,True
+EVAL-016,The platform shall automatically calculate employee overtime.,functional,medium,functional,True
+EVAL-017,Users shall export selected records as PDF documents.,functional,easy,functional,True
+EVAL-018,The system must maintain separate dashboards for different user roles.,functional,medium,security,False
+EVAL-019,Customers shall submit product reviews after completing purchases.,functional,easy,data,False
+EVAL-020,The application shall maintain a searchable history of support requests.,functional,medium,functional,True
+EVAL-021,The application shall encrypt confidential files before storage.,security,easy,security,True
+EVAL-022,Users must verify their identity before changing account credentials.,security,medium,security,True
+EVAL-023,The system shall automatically lock accounts after repeated failed login attempts.,security,medium,security,True
+EVAL-024,Administrators must have permission to revoke active user sessions.,security,medium,security,True
+EVAL-025,Sensitive customer information must not appear in application logs.,security,medium,security,True
+EVAL-026,The platform shall enforce password complexity requirements.,security,easy,data,False
+EVAL-027,All administrative operations must be recorded for security auditing.,security,medium,security,True
+EVAL-028,The system shall prevent unauthorized access to restricted documents.,security,easy,data,False
+EVAL-029,Access tokens must expire after a configurable period.,security,medium,security,True
+EVAL-030,The application shall encrypt data transmitted between services.,security,easy,security,True
+EVAL-031,Users must confirm their email address before activating an account.,security,easy,security,True
+EVAL-032,The platform shall restrict access based on assigned permissions.,security,medium,integration,False
+EVAL-033,The system must detect suspicious login activity.,security,medium,security,True
+EVAL-034,Database credentials shall be stored outside application source code.,security,medium,security,True
+EVAL-035,The application shall invalidate password reset links after use.,security,medium,performance,False
+EVAL-036,Administrators must review privileged account access periodically.,security,medium,security,True
+EVAL-037,The system shall prevent users from viewing another customer's private records.,security,easy,data,False
+EVAL-038,Security-sensitive configuration changes must require administrator approval.,security,hard,security,True
+EVAL-039,The platform shall protect stored payment information from unauthorized disclosure.,security,medium,security,True
+EVAL-040,The system must maintain an audit trail of changes to access permissions.,security,hard,security,True
+EVAL-041,Search results shall appear within one second under normal operating conditions.,performance,easy,performance,True
+EVAL-042,The application must process at least 500 transactions per minute.,performance,medium,performance,True
+EVAL-043,Dashboard charts shall render within three seconds for typical datasets.,performance,medium,usability,False
+EVAL-044,The API must respond to standard requests within 300 milliseconds.,performance,medium,performance,True
+EVAL-045,The platform shall support 2000 concurrent active sessions.,performance,medium,performance,True
+EVAL-046,Large reports must be generated within ten seconds.,performance,easy,performance,True
+EVAL-047,The search service must handle 100 requests per second.,performance,medium,performance,True
+EVAL-048,The application shall minimize database query execution time.,performance,easy,security,False
+EVAL-049,Image uploads must complete within five seconds for files up to 5 MB.,performance,medium,performance,True
+EVAL-050,The system must maintain consistent response times during peak traffic.,performance,hard,performance,True
+EVAL-051,The application shall display the home page within two seconds on a standard connection.,performance,easy,performance,True
+EVAL-052,Bulk data imports must process 10000 records within one minute.,performance,medium,performance,True
+EVAL-053,The platform shall support 500 simultaneous report requests.,performance,medium,integration,False
+EVAL-054,Background processing must not noticeably delay user interactions.,performance,medium,security,False
+EVAL-055,The API gateway shall handle sudden increases in request volume.,performance,hard,integration,False
+EVAL-056,The system must complete routine database queries within 200 milliseconds.,performance,medium,performance,True
+EVAL-057,Product filtering shall return results within one second.,performance,easy,performance,True
+EVAL-058,The application must maintain acceptable response times with one million stored records.,performance,hard,data,False
+EVAL-059,The reporting module shall export a 100-page report within fifteen seconds.,performance,medium,performance,True
+EVAL-060,The system shall process queued transactions without unnecessary delays.,performance,medium,performance,True
+EVAL-061,The service shall remain operational throughout scheduled business hours.,availability,easy,availability,True
+EVAL-062,The application must automatically restart after an unexpected process failure.,availability,medium,performance,False
+EVAL-063,The platform shall provide 99.95 percent monthly service availability.,availability,easy,availability,True
+EVAL-064,The system must restore service within ten minutes after a server outage.,availability,medium,availability,True
+EVAL-065,Critical services shall continue operating if one application server becomes unavailable.,availability,hard,availability,True
+EVAL-066,The application must monitor service health continuously.,availability,easy,availability,True
+EVAL-067,The system shall switch to a backup server when the primary server fails.,availability,medium,security,False
+EVAL-068,Scheduled maintenance must be announced before service interruption.,availability,easy,availability,True
+EVAL-069,The platform must recover interrupted transactions after an unexpected shutdown.,availability,medium,security,False
+EVAL-070,The service shall maintain availability during individual server failures.,availability,medium,availability,True
+EVAL-071,The system must restore access after a temporary network interruption.,availability,easy,integration,False
+EVAL-072,Database replicas shall support recovery when the primary database becomes unavailable.,availability,hard,availability,True
+EVAL-073,The application shall notify administrators when a critical service stops responding.,availability,medium,availability,True
+EVAL-074,The platform must preserve queued jobs during temporary service outages.,availability,medium,availability,True
+EVAL-075,Disaster recovery procedures shall restore essential operations within the agreed recovery time.,availability,hard,availability,True
+EVAL-076,The system shall automatically reconnect to dependent services after connectivity is restored.,availability,medium,functional,False
+EVAL-077,The application must provide a maintenance mode during planned upgrades.,availability,easy,usability,False
+EVAL-078,Critical user operations shall remain available during non-critical component failures.,availability,hard,security,False
+EVAL-079,The platform shall monitor uptime and record service interruptions.,availability,easy,availability,True
+EVAL-080,The service must recover without losing confirmed customer transactions.,availability,hard,availability,True
+EVAL-081,New users shall be able to complete registration without external assistance.,usability,easy,usability,True
+EVAL-082,The interface must provide clear messages when form validation fails.,usability,easy,usability,True
+EVAL-083,Users shall navigate between major sections using a consistent menu.,usability,easy,security,False
+EVAL-084,The application shall provide keyboard access to all primary functions.,usability,medium,usability,True
+EVAL-085,Form labels must clearly describe the information users need to enter.,usability,easy,security,False
+EVAL-086,The platform shall display helpful instructions during account setup.,usability,easy,functional,False
+EVAL-087,Users must be able to increase text size without losing page content.,usability,medium,usability,True
+EVAL-088,The interface shall maintain consistent button placement across pages.,usability,medium,usability,True
+EVAL-089,The application must provide alternative text for meaningful images.,usability,medium,usability,True
+EVAL-090,Users shall complete the checkout process with a minimal number of steps.,usability,medium,performance,False
+EVAL-091,Error messages shall explain how users can correct invalid information.,usability,easy,usability,True
+EVAL-092,The system must support screen magnification without hiding important controls.,usability,medium,functional,False
+EVAL-093,The dashboard shall organize information using clearly named sections.,usability,easy,integration,False
+EVAL-094,Users shall receive visual confirmation after successfully saving changes.,usability,easy,security,False
+EVAL-095,The application shall provide accessible color contrast for text and controls.,usability,medium,usability,True
+EVAL-096,Navigation elements must remain understandable on mobile devices.,usability,medium,usability,True
+EVAL-097,The system shall preserve entered form information when validation fails.,usability,medium,security,False
+EVAL-098,Help information shall be available from relevant application screens.,usability,easy,usability,True
+EVAL-099,The interface shall support common accessibility keyboard navigation patterns.,usability,medium,usability,True
+EVAL-100,Users must be able to identify required form fields before submitting a form.,usability,easy,usability,True
+EVAL-101,The application shall exchange customer records with an external CRM platform.,integration,medium,integration,True
+EVAL-102,The payment module must communicate with the bank payment gateway.,integration,easy,availability,False
+EVAL-103,The system shall import employee details from the organization's HR platform.,integration,medium,functional,False
+EVAL-104,The application must synchronize inventory changes with the warehouse service.,integration,medium,integration,True
+EVAL-105,The platform shall send order information to an external shipping provider.,integration,medium,integration,True
+EVAL-106,The API shall support data exchange using JSON format.,integration,easy,integration,True
+EVAL-107,The system must receive delivery status updates from a third-party logistics API.,integration,medium,integration,True
+EVAL-108,The application shall authenticate requests to external services using API credentials.,integration,medium,integration,True
+EVAL-109,The platform shall exchange financial information with an accounting system.,integration,medium,integration,True
+EVAL-110,The system must handle unavailable responses from an external payment service.,integration,hard,integration,True
+EVAL-111,The application shall connect to an organization's existing identity provider.,integration,medium,integration,True
+EVAL-112,The platform must synchronize calendar events with an external calendar service.,integration,medium,integration,True
+EVAL-113,The system shall publish completed order events to a message broker.,integration,medium,functional,False
+EVAL-114,The application must retrieve exchange rates from a third-party data provider.,integration,easy,integration,True
+EVAL-115,The service shall validate incoming webhook notifications before processing them.,integration,medium,data,False
+EVAL-116,The platform shall transfer approved employee records to a payroll system.,integration,medium,functional,False
+EVAL-117,The application must support secure communication with external REST APIs.,integration,easy,integration,True
+EVAL-118,The system shall exchange customer support tickets with an external service desk.,integration,medium,integration,True
+EVAL-119,The integration module must retry failed requests according to a configured policy.,integration,hard,availability,False
+EVAL-120,The platform shall synchronize product information across connected sales channels.,integration,hard,integration,True
+EVAL-121,The system shall store employee contact details in a persistent database.,data,easy,data,True
+EVAL-122,Customer records must include a unique identification number.,data,easy,data,True
+EVAL-123,The application shall maintain timestamps for record creation and modification.,data,medium,data,True
+EVAL-124,The platform must retain transaction records for seven years.,data,medium,data,True
+EVAL-125,The system shall create daily backups of customer information.,data,easy,data,True
+EVAL-126,The application must prevent duplicate employee identification numbers.,data,medium,data,True
+EVAL-127,Deleted records shall be retained in an archive for the configured retention period.,data,medium,data,True
+EVAL-128,The database shall enforce referential integrity between orders and customers.,data,medium,data,True
+EVAL-129,The system must validate uploaded spreadsheet data before importing records.,data,medium,data,True
+EVAL-130,The platform shall support restoration of database backups.,data,medium,data,True
+EVAL-131,The application shall maintain version history for important business records.,data,medium,performance,False
+EVAL-132,Customer addresses must be stored using standardized postal fields.,data,easy,security,False
+EVAL-133,The system shall identify incomplete records during data validation.,data,medium,data,True
+EVAL-134,The platform must preserve historical transaction information during data migration.,data,hard,integration,False
+EVAL-135,The database shall assign a unique identifier to every newly created invoice.,data,easy,functional,False
+EVAL-136,The application shall export stored records in CSV format.,data,easy,functional,False
+EVAL-137,The system must maintain data consistency when multiple users update the same record.,data,hard,data,True
+EVAL-138,Archived records shall remain searchable by authorized administrators.,data,medium,security,False
+EVAL-139,The platform shall remove expired temporary records according to retention rules.,data,medium,data,True
+EVAL-140,The system must detect invalid date and currency values before saving financial records.,data,medium,data,True

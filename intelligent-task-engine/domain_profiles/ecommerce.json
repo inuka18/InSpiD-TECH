@@ -1,0 +1,42 @@
+{
+  "domain_id": "ecommerce",
+  "domain_name": "E-commerce Software",
+  "description": "Requirements for online storefronts, catalogs, checkout, payments, and order fulfillment",
+  "actions": {
+    "create": ["create", "add", "register"],
+    "update": ["update", "edit", "modify"],
+    "delete": ["delete", "remove", "deactivate"],
+    "retrieve": ["retrieve", "fetch", "get", "load"],
+    "display": ["display", "show", "render", "list"],
+    "validate": ["validate", "verify", "check"],
+    "search": ["search", "find", "filter"],
+    "purchase": ["purchase", "buy", "checkout", "place order"],
+    "process": ["process", "complete", "fulfill"],
+    "send": ["send", "notify", "email"]
+  },
+  "roles": [
+    {"name": "E-commerce Backend Developer", "aliases": ["commerce backend engineer"], "skills": ["catalog api", "cart", "checkout", "order processing"]},
+    {"name": "E-commerce Frontend Developer", "aliases": ["storefront developer", "commerce ui developer"], "skills": ["storefront", "product listing", "checkout interface"]},
+    {"name": "Payment Integration Engineer", "aliases": ["payments developer"], "skills": ["payment gateway", "payment authorization", "refunds"]},
+    {"name": "Database Developer", "aliases": ["database engineer"], "skills": ["product catalog", "inventory data", "order data"]},
+    {"name": "E-commerce QA Engineer", "aliases": ["commerce tester"], "skills": ["checkout testing", "order workflow testing", "payment sandbox testing"]}
+  ],
+  "dependency_rules": [
+    {"before": "create", "after": "purchase", "reason": "A purchasable product and required offer details must exist before checkout."},
+    {"before": "validate", "after": "process", "reason": "Order and payment details should pass validation before order processing."},
+    {"before": "purchase", "after": "send", "reason": "Order confirmation should follow successful order placement."},
+    {"before": "update", "after": "display", "reason": "Updated catalog information should be persisted before it is displayed."}
+  ],
+  "task_templates": {
+    "create": ["Implement product or catalog entry creation", "Validate required product details", "Save the entry and make it available to the storefront"],
+    "search": ["Define searchable product fields", "Implement catalog search and filtering", "Return matching products with pagination"],
+    "purchase": ["Validate cart contents and pricing", "Authorize payment through the configured provider", "Create the order and show its status"],
+    "process": ["Check payment and inventory status", "Advance the order through fulfillment", "Record the resulting order status"]
+  },
+  "quality_rules": {
+    "minimum_task_name_length": 8,
+    "require_description": true,
+    "require_role": true,
+    "require_requirement_traceability": true
+  }
+}

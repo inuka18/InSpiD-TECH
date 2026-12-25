@@ -59,6 +59,7 @@ module.exports = Object.freeze({
   jwtExpiresIn: process.env.JWT_EXPIRES_IN,
   neo4j: { uri: process.env.NEO4J_URI, user: process.env.NEO4J_USER, password: process.env.NEO4J_PASSWORD },
   aiServiceUrl: process.env.AI_SERVICE_URL.replace(/\/$/, ''),
+  intelligentTaskEngineUrl: (process.env.INTELLIGENT_TASK_ENGINE_URL || 'http://127.0.0.1:8001').replace(/\/$/, ''),
   blockchainRpcUrl: process.env.BLOCKCHAIN_RPC_URL,
   autoAcceptConfidence,
   matchMinSimilarity,

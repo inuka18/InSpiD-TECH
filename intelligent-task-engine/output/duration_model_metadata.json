@@ -1,0 +1,26 @@
+{
+    "model_name": "Gradient Boosting Regressor",
+    "target": "simulated_effort_hours",
+    "target_unit": "person-hours",
+    "dataset_size": 5000,
+    "features": [
+        "task_type",
+        "complexity",
+        "story_points",
+        "dependency_count",
+        "experience_level",
+        "skill_match",
+        "requirement_changes",
+        "acceptance_criteria_count",
+        "uncertainty_level",
+        "codebase_familiarity"
+    ],
+    "cross_validation": {
+        "folds": 5,
+        "mean_mae": 2.242,
+        "mae_std": 0.084,
+        "mean_r2": 0.9538,
+        "r2_std": 0.0022
+    },
+    "data_type": "synthetic"
+}

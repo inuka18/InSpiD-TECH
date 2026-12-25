@@ -58,6 +58,7 @@ services:
     env_file: .env
     environment:
       SCENARIO_DIR: /data/scenario
+      INTELLIGENT_TASK_ENGINE_URL: ${INTELLIGENT_TASK_ENGINE_URL:-http://host.docker.internal:8001}
     ports:
       - "5000:5000"
     volumes:

@@ -1,0 +1,160 @@
+{
+  "domain_id": "generic",
+  "domain_name": "Generic Software Development",
+  "description": "General software project requirements",
+  "actions": {
+    "create": ["create", "build", "add", "develop"],
+    "update": ["update", "edit", "modify", "change"],
+    "delete": ["delete", "remove", "erase"],
+    "retrieve": ["retrieve", "fetch", "get", "load"],
+    "display": ["display", "show", "present", "render"],
+    "validate": ["validate", "check", "verify"],
+    "send": ["send", "deliver", "dispatch"],
+    "generate": ["generate", "produce", "prepare"],
+    "upload": ["upload", "import"],
+    "store": ["store", "save", "persist"],
+    "assign": ["assign", "allocate"]
+  },
+  "roles": [
+    {
+      "name": "Backend Developer",
+      "aliases": ["backend engineer", "server developer"],
+      "skills": ["api", "server", "business logic", "authentication"]
+    },
+    {
+      "name": "Frontend Developer",
+      "aliases": ["frontend engineer", "ui developer"],
+      "skills": ["interface", "web page", "form", "dashboard"]
+    },
+    {
+      "name": "Database Developer",
+      "aliases": ["database engineer"],
+      "skills": ["database", "query", "schema", "data storage"]
+    },
+    {
+      "name": "QA Engineer",
+      "aliases": ["tester", "quality assurance engineer"],
+      "skills": ["testing", "test case", "bug", "quality"]
+    },
+    {
+      "name": "UI/UX Designer",
+      "aliases": ["product designer"],
+      "skills": ["wireframe", "prototype", "user experience"]
+    }
+  ],
+  "action_roles": {
+    "create": ["Backend Developer"],
+    "update": ["Backend Developer"],
+    "delete": ["Backend Developer"],
+    "retrieve": ["Backend Developer", "Database Developer"],
+    "display": ["Frontend Developer"],
+    "validate": ["QA Engineer"],
+    "send": ["Backend Developer"],
+    "generate": ["Backend Developer"],
+    "upload": ["Backend Developer"],
+    "store": ["Database Developer"],
+    "assign": ["Backend Developer"]
+  },
+  "subtask_role_rules": [
+    {
+      "rule_id": "BACKEND_IMPLEMENTATION",
+      "keywords": ["implement", "creation", "create", "api", "business logic", "endpoint"],
+      "roles": ["Backend Developer"],
+      "required_skills": ["api", "business logic"],
+      "recommended_experience_level": "mid",
+      "priority": 80
+    },
+    {
+      "rule_id": "DATABASE_OPERATIONS",
+      "keywords": ["save", "store", "persist", "database", "record", "query", "schema"],
+      "roles": ["Database Developer"],
+      "priority": 90
+    },
+    {
+      "rule_id": "QUALITY_VALIDATION",
+      "keywords": ["validate", "testing", "test", "verify", "quality", "test cases"],
+      "roles": ["QA Engineer"],
+      "priority": 90
+    },
+    {
+      "rule_id": "FRONTEND_DEVELOPMENT",
+      "keywords": ["display", "interface", "page", "screen", "dashboard", "frontend", "user interface"],
+      "roles": ["Frontend Developer"],
+      "priority": 80
+    },
+    {
+      "rule_id": "UI_UX_DESIGN",
+      "keywords": ["design", "wireframe", "prototype", "user experience", "layout"],
+      "roles": ["UI/UX Designer"],
+      "priority": 90
+    },
+    {
+      "rule_id": "SECURITY_IMPLEMENTATION",
+      "keywords": ["security", "authentication", "authorization", "encryption", "access control"],
+      "roles": ["Backend Developer"],
+      "priority": 100
+    },
+    {
+      "rule_id": "SYSTEM_INTEGRATION",
+      "keywords": ["integration", "integrate", "third-party api", "external service"],
+      "roles": ["Backend Developer"],
+      "priority": 90
+    },
+    {
+      "rule_id": "DEPLOYMENT_OPERATIONS",
+      "keywords": ["deploy", "deployment", "server configuration", "infrastructure", "ci/cd"],
+      "roles": ["Backend Developer"],
+      "priority": 90
+    },
+    {
+      "rule_id": "REPORTING",
+      "keywords": ["report generation", "reporting", "analytics", "export report"],
+      "roles": ["Backend Developer"],
+      "priority": 85
+    }
+  ],
+  "dependency_rules": [
+    {
+      "before": "create",
+      "after": "assign",
+      "reason": "The item should exist before it is assigned."
+    },
+    {
+      "before": "generate",
+      "after": "display",
+      "reason": "Generated information may need to exist before display."
+    },
+    {
+      "before": "upload",
+      "after": "validate",
+      "reason": "Uploaded content may need validation."
+    }
+  ],
+  "task_templates": {
+    "create": [
+      "Implement creation logic",
+      "Validate input data",
+      "Save the created information"
+    ],
+    "update": [
+      "Retrieve existing information",
+      "Implement update logic",
+      "Validate and save changes"
+    ],
+    "delete": [
+      "Identify the target record",
+      "Implement deletion logic",
+      "Confirm deletion"
+    ],
+    "display": [
+      "Retrieve required information",
+      "Implement display interface"
+    ]
+  },
+  "quality_rules": {
+    "minimum_task_name_length": 8,
+    "require_description": true,
+    "require_role": true,
+    "require_requirement_traceability": true
+  }
+}
