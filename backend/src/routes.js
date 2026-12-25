@@ -12,6 +12,7 @@ v1.use('/projects', requireAuth, require('./modules/projects/routes'));
 const scoped = (path, router) => v1.use(`/projects/:projectId/${path}`, requireAuth, requireProjectMember, router);
 scoped('team', require('./modules/team/routes'));
 scoped('requirements', require('./modules/requirements/routes'));
+scoped('intelligent-task-engine', require('./modules/intelligent-task-engine/routes'));
 scoped('signals', require('./modules/signals/routes'));
 scoped('feedback', require('./modules/feedback/routes'));
 scoped('ledger', require('./modules/ledger/routes'));

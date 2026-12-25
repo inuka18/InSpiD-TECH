@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+output/*
+!output/.gitkeep
+!output/requirement_classifier_ml.pkl
+!output/final_duration_estimation_model.pkl
+!output/duration_estimation_model.pkl
+!output/duration_model_metadata.json
+!output/category_performance_comparison.csv
+!output/duration_feature_importance.csv
+!output/hybrid_classifier_comparison.csv
+!output/independent_classifier_comparison.csv
+!output/ml_classification_errors.csv
+!output/requirement_classifier_evaluation_results.csv

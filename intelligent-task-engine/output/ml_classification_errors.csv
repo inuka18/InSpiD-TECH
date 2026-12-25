@@ -1,0 +1,44 @@
+requirement_id,requirement,actual_category,difficulty,ml_prediction,rule_prediction
+EVAL-005,Administrators must deactivate expired user accounts.,functional,easy,security,generic
+EVAL-007,Customers shall track the delivery status of their purchases.,functional,medium,integration,functional
+EVAL-010,The system shall notify users when a new task is assigned.,functional,medium,security,generic
+EVAL-018,The system must maintain separate dashboards for different user roles.,functional,medium,security,functional
+EVAL-019,Customers shall submit product reviews after completing purchases.,functional,easy,data,functional
+EVAL-026,The platform shall enforce password complexity requirements.,security,easy,data,generic
+EVAL-028,The system shall prevent unauthorized access to restricted documents.,security,easy,data,security
+EVAL-032,The platform shall restrict access based on assigned permissions.,security,medium,integration,generic
+EVAL-035,The application shall invalidate password reset links after use.,security,medium,performance,generic
+EVAL-037,The system shall prevent users from viewing another customer's private records.,security,easy,data,generic
+EVAL-043,Dashboard charts shall render within three seconds for typical datasets.,performance,medium,usability,generic
+EVAL-048,The application shall minimize database query execution time.,performance,easy,security,data
+EVAL-053,The platform shall support 500 simultaneous report requests.,performance,medium,integration,generic
+EVAL-054,Background processing must not noticeably delay user interactions.,performance,medium,security,generic
+EVAL-055,The API gateway shall handle sudden increases in request volume.,performance,hard,integration,generic
+EVAL-058,The application must maintain acceptable response times with one million stored records.,performance,hard,data,functional
+EVAL-062,The application must automatically restart after an unexpected process failure.,availability,medium,performance,functional
+EVAL-067,The system shall switch to a backup server when the primary server fails.,availability,medium,security,data
+EVAL-069,The platform must recover interrupted transactions after an unexpected shutdown.,availability,medium,security,generic
+EVAL-071,The system must restore access after a temporary network interruption.,availability,easy,integration,data
+EVAL-076,The system shall automatically reconnect to dependent services after connectivity is restored.,availability,medium,functional,generic
+EVAL-077,The application must provide a maintenance mode during planned upgrades.,availability,easy,usability,generic
+EVAL-078,Critical user operations shall remain available during non-critical component failures.,availability,hard,security,availability
+EVAL-083,Users shall navigate between major sections using a consistent menu.,usability,easy,security,generic
+EVAL-085,Form labels must clearly describe the information users need to enter.,usability,easy,security,generic
+EVAL-086,The platform shall display helpful instructions during account setup.,usability,easy,functional,functional
+EVAL-090,Users shall complete the checkout process with a minimal number of steps.,usability,medium,performance,functional
+EVAL-092,The system must support screen magnification without hiding important controls.,usability,medium,functional,generic
+EVAL-093,The dashboard shall organize information using clearly named sections.,usability,easy,integration,generic
+EVAL-094,Users shall receive visual confirmation after successfully saving changes.,usability,easy,security,functional
+EVAL-097,The system shall preserve entered form information when validation fails.,usability,medium,security,generic
+EVAL-102,The payment module must communicate with the bank payment gateway.,integration,easy,availability,integration
+EVAL-103,The system shall import employee details from the organization's HR platform.,integration,medium,functional,functional
+EVAL-113,The system shall publish completed order events to a message broker.,integration,medium,functional,generic
+EVAL-115,The service shall validate incoming webhook notifications before processing them.,integration,medium,data,generic
+EVAL-116,The platform shall transfer approved employee records to a payroll system.,integration,medium,functional,generic
+EVAL-119,The integration module must retry failed requests according to a configured policy.,integration,hard,availability,integration
+EVAL-131,The application shall maintain version history for important business records.,data,medium,performance,functional
+EVAL-132,Customer addresses must be stored using standardized postal fields.,data,easy,security,generic
+EVAL-134,The platform must preserve historical transaction information during data migration.,data,hard,integration,data
+EVAL-135,The database shall assign a unique identifier to every newly created invoice.,data,easy,functional,data
+EVAL-136,The application shall export stored records in CSV format.,data,easy,functional,functional
+EVAL-138,Archived records shall remain searchable by authorized administrators.,data,medium,security,generic

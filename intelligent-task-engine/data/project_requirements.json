@@ -1,0 +1,31 @@
+﻿{
+    "project_id": "PROJECT-001",
+    "project_name": "InSpiD TECH",
+    "requirements": [
+        {
+            "requirement_id": "REQ-101",
+            "description": "The system shall allow administrators to create employee accounts and assign user roles.",
+            "acceptance_criteria": []
+        },
+        {
+            "requirement_id": "REQ-102",
+            "description": "The system shall generate monthly sales reports and display report results.",
+            "acceptance_criteria": []
+        },
+        {
+            "requirement_id": "REQ-103",
+            "description": "The system shall allow customers to upload profile pictures and update their personal information.",
+            "acceptance_criteria": []
+        },
+        {
+            "requirement_id": "REQ-104",
+            "description": "The system shall send a verification email to customers. After receiving the email, customers must verify their email addresses using the verification link.",
+            "acceptance_criteria": []
+        },
+        {
+            "requirement_id": "REQ-105",
+            "description": "The system shall allow managers to approve or reject employee leave requests.",
+            "acceptance_criteria": []
+        }
+    ]
+}

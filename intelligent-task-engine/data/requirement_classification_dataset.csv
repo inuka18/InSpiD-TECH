@@ -1,0 +1,18 @@
+
+requirement,category
+"The system shall create employee accounts",functional
+"Users can update their profile information",functional
+"Administrators can delete inactive accounts",functional
+"The system shall encrypt sensitive information",security
+"Only authorized users can access financial records",security
+"The system shall support multi-factor authentication",security
+"Pages must load within two seconds",performance
+"The system shall process 1000 requests per second",performance
+"The platform must maintain 99.9% uptime",availability
+"The system must recover after a server failure",availability
+"The interface must be easy to navigate",usability
+"The application must support screen readers",usability
+"The system shall integrate with a payment gateway",integration
+"The application must synchronize with external APIs",integration
+"Employee records must be stored in a database",data
+"The system must back up customer information",data

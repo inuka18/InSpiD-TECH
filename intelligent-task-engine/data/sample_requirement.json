@@ -1,0 +1,16 @@
+
+{
+  "requirement_id": "REQ-001",
+  "description": "The system shall allow administrators to create employee accounts.",
+  "acceptance_criteria": [
+    "Administrators can enter employee details.",
+    "The system validates employee information.",
+    "The employee account is saved successfully."
+  ],
+  "priority": "High",
+  "category": "Functional",
+  "source": "C1",
+  "project_id": "PROJECT-001",
+  "constraints": [],
+  "metadata": {}
+}

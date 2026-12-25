@@ -1,0 +1,166 @@
+{
+  "domain_id": "finance",
+  "domain_name": "Financial Services Software",
+  "description": "Requirements for financial accounts, transactions, payments, reporting, and controls",
+  "actions": {
+    "create": [
+      "create",
+      "open",
+      "establish"
+    ],
+    "update": [
+      "update",
+      "modify",
+      "amend"
+    ],
+    "retrieve": [
+      "retrieve",
+      "fetch",
+      "view",
+      "query"
+    ],
+    "display": [
+      "display",
+      "show",
+      "present"
+    ],
+    "validate": [
+      "validate",
+      "verify",
+      "reconcile",
+      "check"
+    ],
+    "authorize": [
+      "authorize",
+      "approve",
+      "permit"
+    ],
+    "transfer": [
+      "transfer",
+      "move",
+      "remit"
+    ],
+    "calculate": [
+      "calculate",
+      "compute",
+      "accrue"
+    ],
+    "report": [
+      "report",
+      "summarize",
+      "generate statement"
+    ],
+    "notify": [
+      "notify",
+      "alert",
+      "send"
+    ]
+  },
+  "roles": [
+    {
+      "name": "Financial Systems Backend Developer",
+      "aliases": [
+        "fintech backend engineer"
+      ],
+      "skills": [
+        "ledger services",
+        "transaction processing",
+        "financial api"
+      ]
+    },
+    {
+      "name": "Payments Engineer",
+      "aliases": [
+        "payment systems developer"
+      ],
+      "skills": [
+        "payment rails",
+        "settlement",
+        "transfer processing"
+      ]
+    },
+    {
+      "name": "Financial Data Engineer",
+      "aliases": [
+        "finance database engineer"
+      ],
+      "skills": [
+        "transaction data",
+        "reconciliation",
+        "financial reporting"
+      ]
+    },
+    {
+      "name": "Financial QA Engineer",
+      "aliases": [
+        "fintech tester"
+      ],
+      "skills": [
+        "transaction testing",
+        "ledger reconciliation",
+        "financial calculations"
+      ]
+    },
+    {
+      "name": "Security Engineer",
+      "aliases": [
+        "application security engineer"
+      ],
+      "skills": [
+        "access control",
+        "audit logging",
+        "sensitive data protection"
+      ]
+    }
+  ],
+  "dependency_rules": [
+    {
+      "before": "validate",
+      "after": "authorize",
+      "reason": "Transaction details and applicable controls should be validated before authorization."
+    },
+    {
+      "before": "authorize",
+      "after": "transfer",
+      "reason": "A transfer should be executed only after required authorization succeeds."
+    },
+    {
+      "before": "transfer",
+      "after": "report",
+      "reason": "A completed transfer can be included in subsequent financial reporting."
+    },
+    {
+      "before": "calculate",
+      "after": "report",
+      "reason": "Financial reports depend on completed calculations for the reporting period."
+    }
+  ],
+  "task_templates": {
+    "transfer": [
+      "Validate source, destination, amount, and applicable limits",
+      "Apply authorization and duplicate checks",
+      "Record the transfer and its final status"
+    ],
+    "validate": [
+      "Define transaction validation rules",
+      "Compare records against authoritative transaction data",
+      "Record discrepancies for investigation"
+    ],
+    "report": [
+      "Collect transactions for the requested period",
+      "Calculate totals using defined accounting rules",
+      "Produce a traceable financial report"
+    ],
+    "authorize": [
+      "Load applicable approval policy",
+      "Evaluate the transaction against policy",
+      "Record the decision and audit details"
+    ]
+  },
+  "quality_rules": {
+    "minimum_task_name_length": 8,
+    "require_description": true,
+    "require_role": true,
+    "require_requirement_traceability": true
+  }
+}

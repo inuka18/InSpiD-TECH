@@ -1,0 +1,243 @@
+{
+  "authentication": [
+    {
+      "key": "design_ui",
+      "task": "Design {feature} user interface",
+      "category": "UI/UX",
+      "roles": [
+        "UI/UX Designer"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "database",
+      "task": "Design and update database structure for {feature}",
+      "category": "Database",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "api",
+      "task": "Develop backend API for {feature}",
+      "category": "Backend",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": [
+        "database"
+      ]
+    },
+    {
+      "key": "logic",
+      "task": "Implement {feature} business logic and validation",
+      "category": "Backend",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": [
+        "api"
+      ]
+    },
+    {
+      "key": "frontend",
+      "task": "Implement {feature} frontend functionality",
+      "category": "Frontend",
+      "roles": [
+        "Frontend Developer"
+      ],
+      "depends_on": [
+        "design_ui",
+        "api"
+      ]
+    },
+    {
+      "key": "testing",
+      "task": "Test {feature} functionality and acceptance criteria",
+      "category": "Testing",
+      "roles": [
+        "QA Engineer"
+      ],
+      "depends_on": [
+        "logic",
+        "frontend"
+      ]
+    }
+  ],
+  "crud": [
+    {
+      "key": "design_ui",
+      "task": "Design {feature} user interface",
+      "category": "UI/UX",
+      "roles": [
+        "UI/UX Designer"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "database",
+      "task": "Design database structure for {feature}",
+      "category": "Database",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "api",
+      "task": "Develop create, read, update and delete APIs for {feature}",
+      "category": "Backend",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": [
+        "database"
+      ]
+    },
+    {
+      "key": "frontend",
+      "task": "Implement frontend screens and forms for {feature}",
+      "category": "Frontend",
+      "roles": [
+        "Frontend Developer"
+      ],
+      "depends_on": [
+        "design_ui",
+        "api"
+      ]
+    },
+    {
+      "key": "testing",
+      "task": "Test {feature} workflows and validation",
+      "category": "Testing",
+      "roles": [
+        "QA Engineer"
+      ],
+      "depends_on": [
+        "api",
+        "frontend"
+      ]
+    }
+  ],
+  "reporting": [
+    {
+      "key": "design_ui",
+      "task": "Design {feature} report interface",
+      "category": "UI/UX",
+      "roles": [
+        "UI/UX Designer"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "data_query",
+      "task": "Implement data retrieval and aggregation for {feature}",
+      "category": "Backend",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "report_api",
+      "task": "Develop report generation API for {feature}",
+      "category": "Backend",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": [
+        "data_query"
+      ]
+    },
+    {
+      "key": "frontend",
+      "task": "Implement report display and export interface for {feature}",
+      "category": "Frontend",
+      "roles": [
+        "Frontend Developer"
+      ],
+      "depends_on": [
+        "design_ui",
+        "report_api"
+      ]
+    },
+    {
+      "key": "testing",
+      "task": "Test {feature} report accuracy and export",
+      "category": "Testing",
+      "roles": [
+        "QA Engineer"
+      ],
+      "depends_on": [
+        "frontend"
+      ]
+    }
+  ],
+  "integration": [
+    {
+      "key": "analysis",
+      "task": "Analyse external service integration requirements for {feature}",
+      "category": "Analysis",
+      "roles": [
+        "Business Analyst"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "api",
+      "task": "Implement integration API and service connection for {feature}",
+      "category": "Backend",
+      "roles": [
+        "Backend Developer"
+      ],
+      "depends_on": [
+        "analysis"
+      ]
+    },
+    {
+      "key": "testing",
+      "task": "Test {feature} integration and error handling",
+      "category": "Testing",
+      "roles": [
+        "QA Engineer"
+      ],
+      "depends_on": [
+        "api"
+      ]
+    }
+  ],
+  "generic": [
+    {
+      "key": "analysis",
+      "task": "Analyse and clarify requirements for {feature}",
+      "category": "Analysis",
+      "roles": [
+        "Business Analyst"
+      ],
+      "depends_on": []
+    },
+    {
+      "key": "implementation",
+      "task": "Implement {feature} functionality",
+      "category": "Development",
+      "roles": [
+        "Software Developer"
+      ],
+      "depends_on": [
+        "analysis"
+      ]
+    },
+    {
+      "key": "testing",
+      "task": "Test {feature} functionality against acceptance criteria",
+      "category": "Testing",
+      "roles": [
+        "QA Engineer"
+      ],
+      "depends_on": [
+        "implementation"
+      ]
+    }
+  ]
+}

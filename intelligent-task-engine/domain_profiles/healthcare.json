@@ -1,0 +1,121 @@
+{
+  "domain_id": "healthcare",
+  "domain_name": "Healthcare Software",
+  "description": "Requirements for healthcare and clinical systems",
+  "actions": {
+    "create": ["create", "register", "enroll"],
+    "update": ["update", "modify", "revise"],
+    "retrieve": ["retrieve", "fetch", "view"],
+    "display": ["display", "show", "present"],
+    "validate": ["validate", "verify", "check"],
+    "assign": ["assign", "allocate"],
+    "send": ["send", "notify", "alert"]
+  },
+  "roles": [
+    {
+      "name": "Healthcare Backend Developer",
+      "aliases": ["clinical backend developer"],
+      "skills": [
+        "patient records",
+        "record creation",
+        "clinical api",
+        "appointment management",
+        "authentication"
+      ]
+    },
+    {
+      "name": "Healthcare UI Developer",
+      "aliases": ["clinical frontend developer"],
+      "skills": [
+        "patient interface",
+        "appointment interface",
+        "frontend",
+        "dashboard"
+      ]
+    },
+    {
+      "name": "Healthcare QA Engineer",
+      "aliases": ["clinical software tester"],
+      "skills": [
+        "clinical testing",
+        "validation",
+        "test cases",
+        "workflow testing"
+      ]
+    },
+    {
+      "name": "Database Developer",
+      "aliases": ["healthcare database engineer"],
+      "skills": [
+        "patient database",
+        "medical records",
+        "database",
+        "data storage"
+      ]
+    }
+  ],
+  "action_roles": {
+    "create": ["Healthcare Backend Developer"],
+    "update": ["Healthcare Backend Developer"],
+    "retrieve": [
+      "Healthcare Backend Developer",
+      "Database Developer"
+    ],
+    "display": ["Healthcare UI Developer"],
+    "validate": ["Healthcare QA Engineer"],
+    "assign": ["Healthcare Backend Developer"],
+    "send": ["Healthcare Backend Developer"]
+  },
+  "subtask_role_rules": [
+    {
+      "rule_id": "HEALTHCARE_BACKEND_IMPLEMENTATION",
+      "keywords": ["implement", "creation", "create", "clinical api", "record creation"],
+      "roles": ["Healthcare Backend Developer"],
+      "required_skills": ["clinical api", "record creation"],
+      "recommended_experience_level": "mid",
+      "priority": 80
+    },
+    {
+      "keywords": ["validate", "testing", "test", "verify", "workflow testing"],
+      "roles": ["Healthcare QA Engineer"]
+    },
+    {
+      "keywords": ["save", "store", "persist", "database", "medical records"],
+      "roles": ["Database Developer"]
+    },
+    {
+      "keywords": ["display", "interface", "page", "screen", "dashboard"],
+      "roles": ["Healthcare UI Developer"]
+    }
+  ],
+  "dependency_rules": [
+    {
+      "before": "create",
+      "after": "assign",
+      "reason": "A patient or appointment record must exist before assignment."
+    },
+    {
+      "before": "create",
+      "after": "display",
+      "reason": "The record must exist before it can be displayed."
+    }
+  ],
+  "task_templates": {
+    "create": [
+      "Implement record creation",
+      "Validate required information",
+      "Save the record securely"
+    ],
+    "retrieve": [
+      "Retrieve the requested record",
+      "Check access permissions",
+      "Return the required information"
+    ]
+  },
+  "quality_rules": {
+    "minimum_task_name_length": 8,
+    "require_description": true,
+    "require_role": true,
+    "require_requirement_traceability": true
+  }
+}
