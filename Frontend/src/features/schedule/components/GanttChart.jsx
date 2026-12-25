@@ -136,7 +136,7 @@ function StatusDot({ task, isPM, onChangeStatus }) {
 // ------ Core chart body (shared between inline + fullscreen) ------------------------------------------------------------------
 function GanttBody({
   flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
-  rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
+  rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight, ganttViewportHeight,
   dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM,
   teamById,
   handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
@@ -144,6 +144,13 @@ function GanttBody({
   fullscreen = false,
 }) {
   const containerRef = useRef(null);
+  const leftPaneRef = useRef(null);
+  const rightPaneRef = useRef(null);
+  const syncPaneScroll = (sourceRef, targetRef) => {
+    if (targetRef.current && targetRef.current.scrollTop !== sourceRef.current.scrollTop) {
+      targetRef.current.scrollTop = sourceRef.current.scrollTop;
+    }
+  };
   const unit = usesPx ? "px" : "%";
   const [hoveredRowId, setHoveredRowId] = useState(null);
 
@@ -153,10 +160,10 @@ function GanttBody({
 
       {/* ------ Left label column — responsive width so Name/Resource get real room
            but the timeline pane never gets squeezed down to nothing ------ */}
-      <div className="relative z-20 flex shrink-0 basis-[46%] min-w-[260px] max-w-[700px] flex-col bg-card shadow-[5px_0_12px_-8px_rgba(15,23,42,0.32)] xl:min-w-[560px]">
+      <div ref={leftPaneRef} onScroll={() => syncPaneScroll(leftPaneRef, rightPaneRef)} className="relative z-20 flex shrink-0 basis-[46%] min-w-[260px] max-w-[700px] flex-col overflow-y-auto bg-card shadow-[5px_0_12px_-8px_rgba(15,23,42,0.32)] scrollbar-thin xl:min-w-[560px]" style={{ height: `${ganttViewportHeight}px` }}>
 
         {/* Column headers */}
-        <div className="flex h-12 items-stretch border-b border-border bg-gradient-to-b from-muted/60 to-muted/25">
+        <div className="sticky top-0 z-30 flex h-12 shrink-0 items-stretch border-b border-border bg-gradient-to-b from-muted/60 to-muted/25">
           <div className="flex shrink-0 items-center justify-center border-r border-border/50 px-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground" style={{ width: FIXED_COLS.num.w }}>
             {FIXED_COLS.num.label}
           </div>
@@ -185,7 +192,7 @@ function GanttBody({
                 key={row.phase.id}
                 type="button"
                 onClick={() => toggleCollapsed(row.phase.id)}
-                className="flex h-8 w-full items-center gap-2 border-t border-border/70 bg-blue-50/80 px-3 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-foreground outline-none transition-colors hover:bg-blue-100/80 focus-visible:bg-blue-100/80 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 dark:focus-visible:bg-blue-950/35"
+                className="flex h-8 w-full shrink-0 items-center gap-2 border-t border-border/70 bg-blue-50/80 px-3 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-foreground outline-none transition-colors hover:bg-blue-100/80 focus-visible:bg-blue-100/80 dark:bg-blue-950/20 dark:hover:bg-blue-950/35 dark:focus-visible:bg-blue-950/35"
               >
                 {isCollapsed ? <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />}
                 <span className="truncate">{row.phase.name}</span>
@@ -199,7 +206,7 @@ function GanttBody({
           if (row.type === "requirement") {
             const isCollapsed = collapsed.has(row.id);
             const requirementHours = row.tasks.reduce((sum, task) => sum + getTaskEffortMinutes(task, workCalendar), 0) / 60;
-            return <button key={row.id} type="button" onClick={() => toggleCollapsed(row.id)} className="flex h-8 w-full items-center gap-2 border-t border-border/60 bg-slate-50/80 px-3 pl-8 text-left text-[10px] font-semibold text-foreground outline-none hover:bg-slate-100/80 dark:bg-slate-900/30 dark:hover:bg-slate-900/50">
+            return <button key={row.id} type="button" onClick={() => toggleCollapsed(row.id)} className="flex h-8 w-full shrink-0 items-center gap-2 border-t border-border/60 bg-slate-50/80 px-3 pl-8 text-left text-[10px] font-semibold text-foreground outline-none hover:bg-slate-100/80 dark:bg-slate-900/30 dark:hover:bg-slate-900/50">
               {isCollapsed ? <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />}
               <span className="truncate font-mono text-[9px] text-primary">{row.requirementId}</span><span className="truncate">{row.title}</span>
               <span className="shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-semibold tabular-nums text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{requirementHours.toFixed(1)}h</span>
@@ -210,8 +217,8 @@ function GanttBody({
           const { task, num } = row;
           const relations = dependencyRelations.get(task.id) ?? { predecessors: [], successors: [] };
           const relationTitle = [
-            relations.predecessors.length ? `Predecessors: ${relations.predecessors.map((item) => item.name).join(", ")}` : "",
-            relations.successors.length ? `Successors: ${relations.successors.map((item) => item.name).join(", ")}` : "",
+            relations.predecessors.length ? `Predecessors: ${relations.predecessors.map((item) => `${item.type} · ${item.task.name}`).join(", ")}` : "",
+            relations.successors.length ? `Successors: ${relations.successors.map((item) => `${item.type} · ${item.task.name}`).join(", ")}` : "",
           ].filter(Boolean).join(" · ");
           const assignees = taskAssigneeIds(task).map((id) => teamById.get(String(id)) ?? getTeamMemberById(id)).filter(Boolean);
           const assignee = assignees[0];
@@ -228,7 +235,7 @@ function GanttBody({
               onMouseEnter={() => setHoveredRowId(task.id)}
               onMouseLeave={() => setHoveredRowId((cur) => (cur === task.id ? null : cur))}
               className={cn(
-                "flex items-stretch border-t border-border/50 transition-colors",
+                "flex shrink-0 items-stretch border-t border-border/50 transition-colors",
                 isHovered ? "bg-blue-50/70 dark:bg-blue-950/25" : isEven ? "bg-card" : "bg-slate-50/80 dark:bg-slate-900/20",
                 task.critical && "border-l-2 border-l-red-500"
               )}
@@ -291,10 +298,10 @@ function GanttBody({
       </div>
 
       {/* ------ Right timeline ------ */}
-      <div className={cn("relative min-w-0 flex-1 overflow-x-auto bg-card scrollbar-thin", fullscreen && "overflow-y-auto")}>
+      <div ref={rightPaneRef} onScroll={() => syncPaneScroll(rightPaneRef, leftPaneRef)} className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden bg-card scrollbar-thin" style={{ height: `${ganttViewportHeight}px` }} role="presentation">
         <div className="relative" ref={containerRef} style={{ width: usesPx ? `${coordWidth}px` : "100%" }}>
 
-              <div className="relative h-12 border-b border-border bg-gradient-to-b from-muted/60 to-muted/25">
+              <div className="sticky top-0 z-30 h-12 border-b border-border bg-gradient-to-b from-muted/60 to-muted/25">
             {ticks.map((tick) => (
               <span
                 key={tick.key}
@@ -480,8 +487,9 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       (task.dependencies ?? []).map(dependencyTaskId).filter(Boolean).forEach((predecessorId) => {
         const predecessor = taskById.get(predecessorId);
         if (!predecessor) return;
-        relations.get(task.id)?.predecessors.push(predecessor);
-        relations.get(predecessorId)?.successors.push(task);
+        const type = task.dependencyLinks?.find((link) => link.predecessorTaskId === predecessorId)?.type ?? "FS";
+        relations.get(task.id)?.predecessors.push({ task: predecessor, type });
+        relations.get(predecessorId)?.successors.push({ task, type });
       });
     });
     return relations;
@@ -675,7 +683,15 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
     flatRows.push({ type: "phase", phase });
     if (!collapsed.has(phase.id)) phase.tasks.forEach((task) => flatRows.push({ type: "task", task, phase, num: taskNum++ }));
   });
+  let ganttViewportHeight = HEADER_H;
+  let visibleTaskRows = 0;
+  for (const row of flatRows) {
+    if (visibleTaskRows >= 25) break;
+    ganttViewportHeight += row.type === "task" ? ROW_H : PHASE_H;
+    if (row.type === "task") visibleTaskRows += 1;
+  }
   const bodyProps = {
+    ganttViewportHeight,
     flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
     rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
     dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM: canEditSchedule,
@@ -689,7 +705,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <GanttChartSquare className="h-3.5 w-3.5" />
-          Gantt Chart
+          Gantt Chart <span className="ml-1 text-[10px] font-normal">· 25 task rows at a time; scroll the task list to move the timeline</span>
         </span>
         <div className="hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground md:flex" aria-label="Gantt legend">
           {groupByPhaseRequirement && <><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-indigo-600" />Sprint</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-sky-600" />Requirement</span></>}

@@ -24,6 +24,7 @@ const PROJECT_SUB_TITLES = [
   { test: (r) => r.startsWith("/requirements/ledger"), title: (name) => `${name} · Requirements · Traceability Ledger` },
   { test: (r) => r.startsWith("/requirements"), title: (name) => `${name} · Requirements` },
   { test: (r) => r.startsWith("/schedule"), title: (name) => `${name} · Schedule` },
+  { test: (r) => r.startsWith("/task-engineering"), title: (name) => `${name} · Task Engineering` },
   { test: (r) => r.startsWith("/team"), title: (name) => `${name} · Team` },
   { test: (r) => r.startsWith("/meetings"), title: (name) => `${name} · Meetings` },
   { test: (r) => r.startsWith("/retro-intelligence"), title: (name) => `${name} · Retrospectives` },

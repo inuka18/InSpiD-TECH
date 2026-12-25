@@ -7,6 +7,21 @@ function safePart(value) {
   return String(value).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36) || 'task';
 }
 
+function recommendedRole(item) {
+  const configured = Array.isArray(item.required_roles)
+    ? item.required_roles.map((role) => (typeof role === 'string' ? role : role?.name)).filter(Boolean)
+    : [];
+  if (configured.length) return configured.join(', ');
+  if (String(item.role ?? '').trim()) return String(item.role).trim();
+
+  const text = `${item.subtask_name ?? ''} ${item.task_name ?? ''} ${item.name ?? ''} ${item.description ?? ''}`.toLowerCase();
+  if (/\b(test|testing|verify|verification|validate|validation|quality assurance|qa)\b/.test(text)) return 'QA Engineer';
+  if (/\b(analy[sz]e|analysis|requirements|acceptance criteria|investigate|research|plan)\b/.test(text)) return 'Business Analyst';
+  if (/\b(database|schema|storage|store|query|migration|data model)\b/.test(text)) return 'Database Developer';
+  if (/\b(interface|frontend|front end|screen|form|display|dashboard|visual)\b/.test(text)) return 'Frontend Developer';
+  return 'Software Developer';
+}
+
 function generationBody(requirement, options) {
   return {
     requirement_id: requirement.requirementId,
@@ -23,7 +38,9 @@ async function generateTasks(projectId, reqId, options = {}) {
 
   const response = await intelligentTaskEngine.generateTasks(generationBody(requirement, options));
   const result = response.result;
-  const parents = result?.generated_tasks ?? [];
+  // V18 may return generated parent tasks inside `generator` when a later
+  // analysis stage stops. Preserve those tasks for PM review.
+  const parents = result?.generated_tasks ?? result?.generator?.generated_tasks ?? [];
   const executable = [];
   for (const parent of parents) {
     const parentId = String(parent.task_id ?? parent.id ?? '');
@@ -34,7 +51,23 @@ async function generateTasks(projectId, reqId, options = {}) {
       executable.push({ item: parent, parent, parentId, sourceId: parent.task_id ?? parent.id });
     }
   }
-  if (!executable.length) throw new AppError(502, 'EMPTY_ML_RESULT', 'The ML service returned no executable tasks');
+  let usedFallback = false;
+  if (!executable.length) {
+    // Keep project review unblocked when the model cannot decompose an
+    // individual requirement. These concrete work items remain PM-editable.
+    const title = String(options.title ?? '').trim() || 'requirement';
+    const description = String(options.description ?? '').trim() || title;
+    const fallback = [
+      ['ANALYZE', `Analyze ${title}`, `Review ${description} and identify the implementation details and edge cases.`, 'Business Analyst'],
+      ['IMPLEMENT', `Implement ${title}`, `Build the application changes required by: ${description}`, 'Software Developer'],
+      ['VERIFY', `Verify ${title}`, `Check that the implementation satisfies the requirement: ${description}`, 'QA Engineer'],
+    ];
+    for (const [key, name, taskDescription, role] of fallback) {
+      const item = { task_id: `FALLBACK-${key}`, task_name: name, description: taskDescription, role };
+      executable.push({ item, parent: item, parentId: item.task_id, sourceId: item.task_id });
+    }
+    usedFallback = true;
+  }
 
   const ids = new Map(executable.map(({ sourceId }) => [String(sourceId), `ITE-${safePart(reqId)}-${safePart(sourceId)}`]));
   const executableBySource = new Map();
@@ -45,13 +78,18 @@ async function generateTasks(projectId, reqId, options = {}) {
     executableBySource.set(String(sourceId), [String(sourceId)]);
   }
   const dependencyLists = new Map(executable.map(({ sourceId }) => [String(sourceId), []]));
-  for (const edge of result.final_dependencies ?? []) {
+  const dependencyLinkLists = new Map(executable.map(({ sourceId }) => [String(sourceId), []]));
+  for (const edge of result?.final_dependencies ?? []) {
+    const rawType = String(edge.dependency_type ?? edge.type ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    const typeAliases = { FINISH_TO_START: 'FS', START_TO_START: 'SS', FINISH_TO_FINISH: 'FF', START_TO_FINISH: 'SF' };
+    const type = typeAliases[rawType] ?? (['FS', 'SS', 'FF', 'SF'].includes(rawType) ? rawType : 'FS');
     const predecessors = executableBySource.get(String(edge.predecessor)) ?? [];
     const successors = executableBySource.get(String(edge.successor)) ?? [];
     for (const predecessor of predecessors) {
       for (const successor of successors) {
         if (predecessor !== successor && dependencyLists.has(successor)) {
           dependencyLists.get(successor).push(predecessor);
+          dependencyLinkLists.get(successor).push({ predecessorTaskId: predecessor, type });
         }
       }
     }
@@ -74,7 +112,7 @@ async function generateTasks(projectId, reqId, options = {}) {
           phaseName: parentId && parentId !== String(sourceId) ? (parent.task_name ?? parent.name ?? '') : '',
           name: item.subtask_name ?? item.task_name ?? item.name ?? 'Generated task',
           description: item.description ?? item.task_description ?? '',
-          role: '',
+          role: recommendedRole(item),
           estimateMinutes: 480,
           originalMlEstimateMinutes: null,
           approvalStatus: 'pending',
@@ -85,17 +123,29 @@ async function generateTasks(projectId, reqId, options = {}) {
           end,
           baselineStart: start,
           baselineEnd: end,
-          dependencies: (dependencyLists.get(String(sourceId)) ?? []).map((id) => ids.get(id)).filter(Boolean),
+          dependencies: [...new Set(dependencyLists.get(String(sourceId)) ?? [])].map((id) => ids.get(id)).filter(Boolean),
+          dependencyLinks: [...new Map((dependencyLinkLists.get(String(sourceId)) ?? []).map((link) => [`${link.predecessorTaskId}:${link.type}`, link])).values()].map((link) => ({ predecessorTaskId: ids.get(link.predecessorTaskId), type: link.type })).filter((link) => link.predecessorTaskId),
         } },
         upsert: true,
       },
     };
   });
   const writeResult = await ScheduleTask.bulkWrite(writes, { ordered: true });
+  // Existing pending tasks can predate role persistence. Fill only blank
+  // pending role fields; approved tasks remain unchanged for PM review.
+  const roleBackfills = executable.flatMap(({ item, sourceId }) => {
+    const role = recommendedRole(item);
+    return role ? [{ updateOne: {
+      filter: { projectId, taskId: ids.get(String(sourceId)), role: '', approvalStatus: 'pending' },
+      update: { $set: { role } },
+    } }] : [];
+  });
+  if (roleBackfills.length) await ScheduleTask.bulkWrite(roleBackfills, { ordered: true });
   const tasks = await ScheduleTask.find({ projectId, requirementId: reqId }).sort({ taskId: 1 }).lean();
   return {
     requirementId: reqId,
     generatedCount: executable.length,
+    generationSource: usedFallback ? 'review_fallback' : 'ml',
     createdCount: writeResult.upsertedCount,
     existingCount: writeResult.matchedCount,
     tasks: tasks.map((task) => ({ taskId: task.taskId, name: task.name, phaseName: task.phaseName, approvalStatus: task.approvalStatus })),

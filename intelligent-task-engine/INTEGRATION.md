@@ -1,6 +1,6 @@
 # Intelligent Task Engine backend integration
 
-Set `INTELLIGENT_TASK_ENGINE_URL` for the Node backend when the FastAPI service is not at its local default (`http://127.0.0.1:8001`). The Docker Compose backend defaults to `http://host.docker.internal:8001` so it can call a service running on the host. This setting is separate from `AI_SERVICE_URL`; the existing ai-service client remains unchanged.
+Run the FastAPI service from this directory with `uvicorn api.main:app --host 127.0.0.1 --port 8001`. Set `INTELLIGENT_TASK_ENGINE_URL` for the Node backend when the service is not at its local default (`http://127.0.0.1:8001`). The Docker Compose backend defaults to `http://host.docker.internal:8001` so it can call a service running on the host. This setting is separate from `AI_SERVICE_URL`; the existing ai-service client remains unchanged.
 
 The Node backend owns the authenticated project-scoped workflow:
 
