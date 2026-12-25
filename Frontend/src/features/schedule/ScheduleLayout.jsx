@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { LayoutDashboard, CalendarClock, CalendarDays, CalendarRange, Route, Calendar, Undo2, History } from "lucide-react";
+import { LayoutDashboard, CalendarClock, CalendarDays, CalendarRange, Route, Calendar, Undo2, History, Workflow } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
 import { useActiveProject } from "../../hooks/useActiveProject";
@@ -67,6 +68,7 @@ function ScheduleLayoutInner() {
                 {plannerOpen && <SprintPlanner projectId={activeProject?.id} projectStart={activeProject?.activeSprint?.startDate ?? activeProject?.startDate} firstSprintNumber={activeProject?.activeSprint?.number ?? 1} onClose={() => setPlannerOpen(false)} />}
               </div>
             )}
+            {isPM && activeProject?.id && <Button asChild variant="outline" size="sm" className="border-border/80 bg-background shadow-sm"><Link to={`/projects/${activeProject.id}/schedule/task-engineering`}><Workflow className="h-4 w-4" />Task Engine</Link></Button>}
             <Button
               variant={calendarView ? "default" : "outline"}
               size="sm"

@@ -39,6 +39,7 @@ import { LearningLoopPage } from "./features/retro-intelligence/LearningLoopPage
 import { ReportsPage as RIReportsPage } from "./features/retro-intelligence/ReportsPage";
 import { ProjectSettingsPage } from "./features/settings/ProjectSettingsPage";
 import { AccountSettingsPage } from "./features/settings/AccountSettingsPage";
+import { TaskEngineeringPage } from "./features/task-engine/TaskEngineeringPage";
 
 export default function App() {
   return (
@@ -80,6 +81,7 @@ export default function App() {
               <Route path="week" element={<WeekViewPage />} />
               <Route path="sprint" element={<SprintViewPage />} />
               <Route path="project-timeline" element={<ProjectTimelinePage />} />
+              <Route path="task-engineering" element={<RequirePM><TaskEngineeringPage /></RequirePM>} />
               <Route path="resources" element={<Navigate to="../../team" replace />} />
             </Route>
             <Route path="board" element={<KanbanBoardPage />} />

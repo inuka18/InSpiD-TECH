@@ -18,6 +18,7 @@ const isSpecialHoliday = (value, settings) => (settings.specialHolidays ?? []).s
 
 function apiTask(task, requirementTitles = new Map()) {
   const assigneeIds = (task.assigneeIds ?? []).map(String);
+  const linksByPredecessor = new Map((task.dependencyLinks ?? []).map((link) => [link.predecessorTaskId, link.type ?? 'FS']));
   return {
     id: task.taskId,
     taskId: task.taskId,
@@ -30,6 +31,7 @@ function apiTask(task, requirementTitles = new Map()) {
     description: task.description,
     role: task.role,
     originalEstimateMinutes: task.originalMlEstimateMinutes ?? task.estimateMinutes,
+    mlEstimateMinutes: task.originalMlEstimateMinutes ?? null,
     pmAdjustedEstimateMinutes: task.pmAdjustedEstimateMinutes ?? null,
     approvedEstimateMinutes: task.approvedEstimateMinutes ?? null,
     approvalStatus: task.approvalStatus,
@@ -46,6 +48,7 @@ function apiTask(task, requirementTitles = new Map()) {
     baselineStart: task.baselineStart,
     baselineEnd: task.baselineEnd,
     dependencies: task.dependencies,
+    dependencyLinks: (task.dependencies ?? []).map((predecessorTaskId) => ({ predecessorTaskId, type: linksByPredecessor.get(predecessorTaskId) ?? 'FS' })),
     sprintNumber: task.sprintNumber,
     plannedSprintNumber: task.plannedSprintNumber,
     critical: task.critical,
@@ -67,7 +70,19 @@ function remainingMinutes(task) {
 
 function dependencyIds(task) { return task.dependencies ?? []; }
 
-function topologicalTasks(tasks) {
+function normalizedDependencyLinks(dependencies = [], links = []) {
+  const types = new Map((links ?? []).map((link) => [String(link.predecessorTaskId), link.type ?? 'FS']));
+  return [...new Set(dependencies)].map((predecessorTaskId) => ({
+    predecessorTaskId,
+    type: ['FS', 'SS', 'FF', 'SF'].includes(types.get(predecessorTaskId)) ? types.get(predecessorTaskId) : 'FS',
+  }));
+}
+
+function dependencyLinkSignature(links = []) {
+  return (links ?? []).map((link) => `${link.predecessorTaskId}:${link.type ?? 'FS'}`).sort();
+}
+
+function topologicalTasks(tasks, extraDependencies = new Map()) {
   const byId = new Map(tasks.map((task) => [task.taskId, task]));
   const state = new Map();
   const result = [];
@@ -76,7 +91,11 @@ function topologicalTasks(tasks) {
     if (mark === 'done') return;
     if (mark === 'visiting') throw new AppError(400, 'DEPENDENCY_CYCLE', `Task dependency cycle: ${[...trail, task.taskId].join(' -> ')}`);
     state.set(task.taskId, 'visiting');
-    for (const id of dependencyIds(task)) {
+    const dependencyIdsForTask = [
+      ...dependencyIds(task),
+      ...(extraDependencies.get(task.taskId) ?? []).map((link) => link.predecessorTaskId),
+    ];
+    for (const id of new Set(dependencyIdsForTask)) {
       const dependency = byId.get(id);
       if (dependency) visit(dependency, [...trail, task.taskId]);
     }
@@ -134,12 +153,65 @@ function addWorkingMinutes(value, minutes, settings) {
   return cursor;
 }
 
+function subtractWorkingMinutes(value, minutes, settings) {
+  let cursor = dateOf(value);
+  let remaining = Math.max(0, Number(minutes) || 0);
+  for (let attempts = 0; remaining > 0 && attempts < 3700; attempts += 1) {
+    if (!settings.workdays.includes(cursor.getDay()) || isSpecialHoliday(cursor, settings)) {
+      cursor.setDate(cursor.getDate() - 1);
+      cursor.setHours((settings.startHour ?? 9) + settings.hoursPerDay, 0, 0, 0);
+      continue;
+    }
+    const open = new Date(cursor);
+    open.setHours(settings.startHour ?? 9, 0, 0, 0);
+    const close = new Date(open.getTime() + settings.hoursPerDay * 60 * 60 * 1000);
+    if (cursor > close) cursor = close;
+    if (cursor <= open) {
+      cursor.setDate(cursor.getDate() - 1);
+      cursor.setHours((settings.startHour ?? 9) + settings.hoursPerDay, 0, 0, 0);
+      continue;
+    }
+    const available = Math.max(0, Math.floor((cursor - open) / 60000));
+    if (remaining <= available) return new Date(cursor.getTime() - remaining * 60000);
+    remaining -= available;
+    cursor.setDate(cursor.getDate() - 1);
+    cursor.setHours((settings.startHour ?? 9) + settings.hoursPerDay, 0, 0, 0);
+  }
+  return cursor;
+}
+
+function roleStage(task) {
+  const role = String(task.role ?? '').toLowerCase();
+  if (/\b(qa|quality assurance|tester|test engineer)\b/.test(role)) return 'qa';
+  if (/\b(ba|business analyst|business analysis)\b/.test(role)) return 'analysis';
+  if (/\b(developer|engineer|programmer)\b/.test(role)) return 'development';
+  const text = `${task.name ?? ''} ${task.description ?? ''}`.toLowerCase();
+  if (/\b(qa|quality assurance|tester|test engineer|testing|verify|verification|validate|validation)\b/.test(text)) return 'qa';
+  if (/\b(ba|business analyst|business analysis)\b|\b(analy[sz]e|analysis|investigate|research requirements)\b/.test(text)) return 'analysis';
+  if (/\b(developer|engineer|programmer|implement|implementation|build|develop|coding)\b/.test(text)) return 'development';
+  return null;
+}
+
 function planTasks(tasks, settings) {
   if (!tasks.length) return { updates: [], requirements: [], sprintDays: settings.sprintDays };
-  const ordered = topologicalTasks(tasks);
+  const rolePrerequisites = new Map(tasks.map((task) => [task.taskId, []]));
+  const byRequirement = new Map();
+  tasks.forEach((task) => {
+    const stage = roleStage(task);
+    if (!stage) return;
+    const key = task.requirementId || 'unlinked';
+    if (!byRequirement.has(key)) byRequirement.set(key, { analysis: [], development: [], qa: [] });
+    byRequirement.get(key)[stage].push(task);
+  });
+  byRequirement.forEach(({ analysis, development, qa }) => {
+    development.forEach((task) => rolePrerequisites.get(task.taskId).push(...analysis.map((predecessor) => ({ predecessorTaskId: predecessor.taskId, type: 'FS' }))));
+    qa.forEach((task) => rolePrerequisites.get(task.taskId).push(...development.map((predecessor) => ({ predecessorTaskId: predecessor.taskId, type: 'FS' }))));
+  });
+  const ordered = topologicalTasks(tasks, rolePrerequisites);
   const firstDate = settings.projectStart ?? new Date(Math.min(...tasks.map((task) => dateOf(task.baselineStart).getTime())));
   const anchor = startOfDay(firstDate);
   const assigned = new Map(tasks.filter((task) => task.status === 'done').map((task) => [task.taskId, task.sprintNumber ?? task.plannedSprintNumber ?? settings.firstSprintNumber]));
+  const starts = new Map(tasks.filter((task) => task.status === 'done').map((task) => [task.taskId, task.start]));
   const finishes = new Map(tasks.filter((task) => task.status === 'done').map((task) => [task.taskId, task.end]));
   const sprintLoads = new Map();
   const updates = [];
@@ -148,10 +220,16 @@ function planTasks(tasks, settings) {
     if (task.status === 'done') continue;
     const effort = remainingMinutes(task);
     if (effort <= 0) continue;
-    const predecessors = dependencyIds(task).map((id) => tasks.find((item) => item.taskId === id)).filter(Boolean);
-    const minSprint = Math.max(settings.firstSprintNumber, ...predecessors.map((item) => assigned.get(item.taskId) ?? settings.firstSprintNumber));
-    const predecessorDates = predecessors.map((item) => finishes.get(item.taskId) ?? item.end).filter(Boolean).map(dateOf);
-    const predecessorFinish = predecessorDates.length ? new Date(Math.max(...predecessorDates.map((date) => date.getTime()))) : anchor;
+    const taskLinks = normalizedDependencyLinks(dependencyIds(task), task.dependencyLinks);
+    const inferredLinks = rolePrerequisites.get(task.taskId) ?? [];
+    const links = [...new Map([...taskLinks, ...inferredLinks].filter((link) => link.predecessorTaskId !== task.taskId).map((link) => [`${link.predecessorTaskId}:${link.type}`, link])).values()];
+    const predecessors = links.map((link) => ({ link, task: tasks.find((item) => item.taskId === link.predecessorTaskId) })).filter(({ task: predecessor }) => predecessor);
+    const minSprint = Math.max(
+      settings.firstSprintNumber,
+      ...predecessors
+        .filter(({ link }) => link.type === 'FS' || link.type === 'SS')
+        .map(({ task: predecessor }) => assigned.get(predecessor.taskId) ?? settings.firstSprintNumber),
+    );
     let sprintNumber = minSprint;
     let proposal;
     for (let attempt = 0; attempt < 500; attempt += 1, sprintNumber += 1) {
@@ -159,7 +237,17 @@ function planTasks(tasks, settings) {
       const used = sprintLoads.get(sprintNumber) ?? 0;
       const overCapacity = effort > window.capacityMinutes && used === 0;
       if (used + effort > window.capacityMinutes && !overCapacity) continue;
-      const start = normalizeWorkingStart(predecessorFinish > window.start ? predecessorFinish : window.start, settings);
+      const lowerBounds = [window.start];
+      for (const { link, task: predecessor } of predecessors) {
+        const predecessorStart = starts.get(predecessor.taskId) ?? predecessor.start;
+        const predecessorFinish = finishes.get(predecessor.taskId) ?? predecessor.end;
+        if (link.type === 'FS') lowerBounds.push(dateOf(predecessorFinish));
+        else if (link.type === 'SS') lowerBounds.push(dateOf(predecessorStart));
+        else if (link.type === 'FF') lowerBounds.push(subtractWorkingMinutes(predecessorFinish, effort, settings));
+        else if (link.type === 'SF') lowerBounds.push(subtractWorkingMinutes(predecessorStart, effort, settings));
+      }
+      const earliestStart = new Date(Math.max(...lowerBounds.map((date) => dateOf(date).getTime())));
+      const start = normalizeWorkingStart(earliestStart, settings);
       const end = addWorkingMinutes(start, effort, settings);
       if (start > window.end || (end > window.end && !overCapacity)) continue;
       proposal = { task, start, end, sprintNumber, remainingMinutes: effort, overCapacity };
@@ -168,6 +256,7 @@ function planTasks(tasks, settings) {
     }
     if (!proposal) throw new AppError(400, 'UNSCHEDULABLE_TASK', `Unable to place task ${task.taskId} in the sprint plan`);
     assigned.set(task.taskId, proposal.sprintNumber);
+    starts.set(task.taskId, proposal.start);
     finishes.set(task.taskId, proposal.end);
     updates.push(proposal);
   }
@@ -210,7 +299,7 @@ async function validateLinks(projectId, body, excludingTaskId, allowedTaskIds = 
     const { requirements } = await integration.liveState(projectId);
     if (!requirements.some((item) => item.id === body.requirementId)) throw new AppError(400, 'INVALID_REQUIREMENT', `Requirement ${body.requirementId} does not belong to this project`);
   }
-  const deps = body.dependencies ?? [];
+  const deps = body.dependencies ?? (body.dependencyLinks ?? []).map((link) => link.predecessorTaskId);
   if (deps.includes(excludingTaskId ?? body.taskId)) throw new AppError(400, 'INVALID_DEPENDENCY', 'A task cannot depend on itself');
   if (deps.length) {
     const found = await ScheduleTask.find({ projectId, taskId: { $in: deps } }, { taskId: 1 }).lean();
@@ -248,6 +337,8 @@ async function createTask(projectId, body) {
     ...body,
     projectId,
     requirementId: body.requirementId ?? null,
+    dependencies: body.dependencies ?? (body.dependencyLinks ?? []).map((link) => link.predecessorTaskId),
+    dependencyLinks: normalizedDependencyLinks(body.dependencies ?? (body.dependencyLinks ?? []).map((link) => link.predecessorTaskId), body.dependencyLinks),
     start,
     end,
     baselineStart: body.baselineStart ? dateOf(body.baselineStart) : start,
@@ -268,6 +359,8 @@ async function importTasks(projectId, tasks) {
       ...body,
       projectId,
       requirementId: body.requirementId ?? null,
+      dependencies: body.dependencies ?? (body.dependencyLinks ?? []).map((link) => link.predecessorTaskId),
+      dependencyLinks: normalizedDependencyLinks(body.dependencies ?? (body.dependencyLinks ?? []).map((link) => link.predecessorTaskId), body.dependencyLinks),
       start,
       end,
       baselineStart: body.baselineStart ? dateOf(body.baselineStart) : start,
@@ -294,6 +387,13 @@ async function updateTask(projectId, taskId, body, actor) {
     }
   }
 
+  if (body.dependencies === undefined && body.dependencyLinks !== undefined) {
+    body.dependencies = body.dependencyLinks.map((link) => link.predecessorTaskId);
+  }
+  if (body.dependencies !== undefined) {
+    body.dependencyLinks = normalizedDependencyLinks(body.dependencies, body.dependencyLinks ?? task.dependencyLinks);
+  }
+
   await validateLinks(projectId, body, taskId);
 
   const taskContentFields = [
@@ -304,6 +404,7 @@ async function updateTask(projectId, taskId, body, actor) {
     'description',
     'role',
     'dependencies',
+    'dependencyLinks',
   ];
 
   const taskContentChanged = taskContentFields.some((field) => {
@@ -312,9 +413,9 @@ async function updateTask(projectId, taskId, body, actor) {
     const before = task[field] ?? null;
     const after = body[field] ?? null;
 
-    return field === 'dependencies'
-      ? JSON.stringify(before ?? []) !== JSON.stringify(after ?? [])
-      : String(before ?? '') !== String(after ?? '');
+    if (field === 'dependencies') return JSON.stringify(before ?? []) !== JSON.stringify(after ?? []);
+    if (field === 'dependencyLinks') return JSON.stringify(dependencyLinkSignature(before)) !== JSON.stringify(dependencyLinkSignature(after));
+    return String(before ?? '') !== String(after ?? '');
   });
 
   const durationChanged = body.estimateMinutes !== undefined

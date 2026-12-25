@@ -6,6 +6,10 @@ const taskParams = projectParams.extend({ taskId: z.string().min(1).max(80) });
 const versionParams = projectParams.extend({ versionId: z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid version id') });
 const isoDate = z.string().datetime({ offset: true });
 const memberIds = z.array(z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid user id')).default([]);
+const dependencyLinks = z.array(z.object({
+  predecessorTaskId: z.string().trim().min(1).max(80),
+  type: z.enum(['FS', 'SS', 'FF', 'SF']).default('FS'),
+}));
 
 const createTaskBody = z.object({
   taskId: z.string().trim().min(1).max(80),
@@ -24,6 +28,7 @@ const createTaskBody = z.object({
   baselineStart: isoDate.optional(),
   baselineEnd: isoDate.optional(),
   dependencies: z.array(z.string().trim().min(1).max(80)).default([]),
+  dependencyLinks: dependencyLinks.optional(),
   sprintNumber: z.number().int().min(1).nullable().optional(),
   critical: z.boolean().optional(),
   milestone: z.boolean().optional(),
@@ -47,7 +52,9 @@ const updateTaskBody = z.object({
   start: isoDate,
   end: isoDate,
   dependencies: z.array(z.string().trim().min(1).max(80)),
+  dependencyLinks: dependencyLinks.optional(),
   sprintNumber: z.number().int().min(1).nullable(),
+  plannedSprintNumber: z.number().int().min(1).nullable(),
   critical: z.boolean(),
   milestone: z.boolean(),
 }).partial().refine((body) => Object.keys(body).length > 0, 'Send at least one field');

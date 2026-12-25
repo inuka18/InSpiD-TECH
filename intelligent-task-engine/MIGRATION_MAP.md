@@ -1,28 +1,18 @@
 # Intelligent Task Engine migration map
 
-Source: `D:\Requirement-to-Tasks\Requirements-To-Task-ML`  
-Destination: `D:\InSpiD TECH\InSpiD-TECH\intelligent-task-engine`
+The Python engine is organized by model responsibility. The existing project-scoped Node backend remains the owner of task persistence, PM task approval, PM duration approval, and schedule planning.
 
-## Migrated
-
-| Source | Destination | Contents |
+| Previous location | Current location | Contents |
 | --- | --- | --- |
-| `nlp/` | `nlp/` | Requirement preprocessing/classification, task generation, decomposition, dependency analysis, and quality pipeline. Original module names and relative imports are retained. |
-| Root Python scripts | Same filenames at destination root | API, task and duration inference, training, dataset generation, evaluation, duration project pipeline, and current standalone PM review workflows. |
-| `data/*` files | `data/` | Requirement and duration training/evaluation data, task templates, schema/configuration, and sample requirements. |
-| `domain_profiles/` | `domain_profiles/` | Generic, healthcare, finance, education, and ecommerce profiles. |
-| `tests/` | `tests/` | Existing model and pipeline tests plus `test_api_inference.py` for the stateless FastAPI workflows. |
-| `output/requirement_classifier_ml.pkl` | `output/requirement_classifier_ml.pkl` | Requirement classifier pipeline including its TF-IDF preprocessing and classifier. |
-| `output/final_duration_estimation_model.pkl` | `output/final_duration_estimation_model.pkl` | Final duration regressor pipeline including its encoders and preprocessing. |
-| `output/duration_estimation_model.pkl` and model metadata/reports | `output/` | Training artifact, duration metadata, and retained evaluation reports. The existing `output/` path is preserved because loaders and training scripts use it. |
-| `requirements.txt`, `RESEARCH_METHODOLOGY.md` | Same filenames at destination root | Runtime/training dependencies and research methodology. |
+| `nlp/` | `requirement-to-task/preprocessing/nlp/` | Requirement analysis, acceptance criteria processing, task and subtask generation, dependency analysis, and quality checks. |
+| Requirement training and evaluation scripts | `requirement-to-task/training/` | Classifier training, dataset preparation, comparison, and evaluation. |
+| Requirement data, task templates, and domain profiles | `requirement-to-task/datasets/` and `requirement-to-task/schemas/` | Training data, samples, schemas, templates, project configuration, and domain profiles. |
+| Requirement classifier artifacts and reports | `requirement-to-task/models/` | Classifier model and evaluation outputs. |
+| Duration training and evaluation scripts | `duration-estimation/training/` | Independent duration model training, dataset creation, and evaluation. |
+| Duration inference pipeline | `duration-estimation/inference/` | Person-hour inference from PM-approved task breakdowns. |
+| Duration dataset and artifacts | `duration-estimation/datasets/` and `duration-estimation/models/` | Duration training data, trained models, metadata, and evaluation outputs. |
+| Python inference API | `api/main.py` | Existing FastAPI routes; launch with `uvicorn api.main:app`. |
+| File-backed PM approval/revision utilities | `legacy/` | Standalone development workflow retained for compatibility; not used for integrated C3 approval. |
+| Node PM task and duration approvals | Existing `../backend/src/modules/schedule/` | MongoDB-backed approval APIs and history; not duplicated in Python. |
 
-## Excluded
-
-- `venv/`, `__pycache__/`, bytecode, and temporary PM review output instances.
-- `backup_resource_assignment_ml/`, `rule_based_resource_assignment.py`, `sample_team_members.csv`, and resource assignment reports or artifacts.
-- Historical `*_backup.py`, `*_before_*.py`, `*_step6_backup.py`, and `preprocessing_before_ac_action_fix.py` snapshots.
-- `initial_scheduling_engine.py`, which reads resource-assignment outputs and is not part of the two requested ML models.
-- `data/mock_c1/`, which is not needed by either model and would imply a C1 integration fixture.
-
-The source repository was read only during inspection and remains intact. No copied runtime code refers to its absolute path; the main repository uses `INTELLIGENT_TASK_ENGINE_URL` to reach the service.
+The top-level `nlp` and `pm_approval_workflow.py` compatibility modules preserve existing standalone imports. The original source ML development repository was not changed by this migration.

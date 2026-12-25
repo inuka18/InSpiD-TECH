@@ -6,16 +6,18 @@ import { useWorkCalendar } from "../context/WorkCalendarContext";
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { applyRequirementSprintPlan, calculateRequirementSprintPlan } from "../lib/requirementPlanner";
 import { formatShortDate } from "../lib/scheduleUtils";
+import { updateScheduleTask } from "../../../services/schedulePhasesService";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, onClose }) {
   const { data: phases, loading: phasesLoading } = useSchedulePhases(projectId);
   const { settings, setSettings } = useWorkCalendar();
-  const { pushHistory } = useScheduleHistory();
+  const { pushHistory, refreshSchedule } = useScheduleHistory();
   const [draftDays, setDraftDays] = useState(settings.workdays);
   const [draftHours, setDraftHours] = useState(String(settings.hoursPerDay));
   const [sprintDays, setSprintDays] = useState(String(settings.sprintDays ?? 10));
+  const [applyError, setApplyError] = useState(null);
 
   useEffect(() => {
     setDraftDays(settings.workdays);
@@ -35,7 +37,15 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
   );
 
   const apply = async () => {
-    const next = { ...settings, workdays: draftDays, hoursPerDay: Number(draftHours), sprintDays: Number(sprintDays) };
+    setApplyError(null);
+    const next = {
+      ...settings,
+      workdays: draftDays,
+      hoursPerDay: Number(draftHours),
+      sprintDays: Number(sprintDays),
+      ...(projectStart ? { projectStart } : {}),
+      firstSprintNumber: Number(firstSprintNumber) || 1,
+    };
     if (draftDays.length === 0 || !Number(draftHours) || Number(draftHours) < 1 || Number(draftHours) > 24 || !Number(sprintDays) || Number(sprintDays) < 1 || Number(sprintDays) > 60) return;
     const settingsChanged = Number(draftHours) !== settings.hoursPerDay || draftDays.length !== settings.workdays.length || !draftDays.every((day) => settings.workdays.includes(day)) || Number(sprintDays) !== settings.sprintDays;
     const { snapshots } = applyRequirementSprintPlan(phases, next, projectStart, firstSprintNumber);
@@ -51,6 +61,17 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
     const saved = await setSettings(next);
 
     if (!saved) return;
+
+    try {
+      await Promise.all(requirementPlan.updates.map(({ task, start, end, plannedSprintNumber }) =>
+        updateScheduleTask(projectId, task.id, { start, end, plannedSprintNumber })
+      ));
+      refreshSchedule();
+    } catch (error) {
+      setApplyError(error.message || "Could not save the planned task dates.");
+      refreshSchedule();
+      return;
+    }
 
     onClose();
   };
@@ -101,6 +122,7 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
         <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" onClick={apply} disabled={phasesLoading || !draftDays.length || Number(draftHours) < 1 || Number(draftHours) > 24 || Number(sprintDays) < 1 || Number(sprintDays) > 60}>{phasesLoading ? "Loading schedule…" : "Apply & build schedule"}</Button>
       </div>
+      {applyError && <p role="alert" className="mt-3 text-xs text-destructive">{applyError}</p>}
     </div>
   );
 }

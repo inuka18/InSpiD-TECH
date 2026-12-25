@@ -26,6 +26,10 @@ const scheduleTaskSchema = new mongoose.Schema({
   baselineStart: { type: Date, required: true, immutable: true },
   baselineEnd: { type: Date, required: true, immutable: true },
   dependencies: { type: [String], default: [] },
+  dependencyLinks: [{
+    predecessorTaskId: { type: String, required: true },
+    type: { type: String, enum: ['FS', 'SS', 'FF', 'SF'], default: 'FS' },
+  }],
   sprintNumber: { type: Number, min: 1, default: null },
   plannedSprintNumber: { type: Number, min: 1, default: null },
   critical: { type: Boolean, default: false },
