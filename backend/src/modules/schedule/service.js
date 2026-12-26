@@ -43,6 +43,7 @@ function apiTask(task, requirementTitles = new Map()) {
     progress: task.progress,
     assigneeId: assigneeIds[0] ?? null,
     assigneeIds,
+    requiredAssigneeCount: task.requiredAssigneeCount ?? 1,
     start: task.start,
     end: task.end,
     baselineStart: task.baselineStart,

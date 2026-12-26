@@ -19,11 +19,12 @@ import {
   updateScheduleTask,
   deleteScheduleTask,
   fetchScheduleTasks,
+  fetchScheduleLeaves,
 } from "../../../services/schedulePhasesService";
 import { ResourceAvatar } from "./ResourceAvatar";
 import { useRequirements } from "../../../hooks/useRequirements";
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "../../../components/ui/dialog";
 import { Label } from "../../../components/ui/label";
 
@@ -73,6 +74,7 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
     status: task.status,
     start: dateInputValue(task.start),
     durationDays: Math.max(1, Math.ceil(getTaskEffortMinutes(task, workCalendar) / (workCalendar.hoursPerDay * 60))),
+    requiredAssigneeCount: String(task.requiredAssigneeCount ?? 1),
     requirementId: task.requirementId ?? "",
     dependencies: task.dependencies ?? [],
     dependencyText: "",
@@ -95,7 +97,6 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{pendingTask ? "Create schedule task" : "Edit task"}</DialogTitle>
-          <DialogDescription>{pendingTask ? "Set the task details, link its requirement, and define how it depends on other tasks." : "Update the task details, requirement, and schedule dependencies."}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={async (event) => { event.preventDefault(); setSubmitError(""); try { await onSave(form); } catch (error) { setSubmitError(error.message || "Could not save the task."); } }}>
           <section className="space-y-3 rounded-lg border border-border p-3">
@@ -129,9 +130,13 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
                 <Input id="schedule-task-duration" type="number" min="1" value={form.durationDays} onChange={set("durationDays")} required />
               </div>
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="schedule-task-people">Minimum people required</Label>
+              <Input id="schedule-task-people" type="number" min="1" max={Math.max(1, team.length)} value={form.requiredAssigneeCount} onChange={set("requiredAssigneeCount")} required />
+            </div>
           </section>
           <section className="space-y-3 rounded-lg border border-border p-3">
-            <div><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requirement</h4><p className="mt-1 text-xs text-muted-foreground">Choose an existing requirement or enter its ID.</p></div>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requirement</h4>
             <select aria-label="Choose existing requirement" value={requirements.some((item) => item.id === form.requirementId) ? form.requirementId : ""} onChange={(event) => setForm((current) => ({ ...current, requirementId: event.target.value }))} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
               <option value="" disabled>Select an existing requirement…</option>
               {requirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.id} · {requirement.title}</option>)}
@@ -139,13 +144,13 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
             <Input aria-label="Requirement ID" value={form.requirementId} onChange={set("requirementId")} placeholder="Or type requirement ID" />
           </section>
           <section className="space-y-3 rounded-lg border border-border p-3">
-            <div><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Predecessors</h4><p className="mt-1 text-xs text-muted-foreground">Tasks that must finish before this task starts.</p></div>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Predecessors</h4>
             <div className="flex gap-2"><select aria-label="Choose predecessor task" value={form.dependencyChoice} onChange={set("dependencyChoice")} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose existing task…</option>{otherTasks.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyChoice); setForm((current) => ({ ...current, dependencyChoice: "" })); }} disabled={!form.dependencyChoice}>Add</Button></div>
             <div className="flex gap-2"><Input aria-label="Type predecessor task ID" value={form.dependencyText} onChange={set("dependencyText")} placeholder="Or type a task ID" /><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyText); setForm((current) => ({ ...current, dependencyText: "" })); }} disabled={!form.dependencyText.trim()}>Add ID</Button></div>
             {form.dependencies.length > 0 && <div className="flex flex-wrap gap-1.5">{form.dependencies.map((id) => <button key={id} type="button" onClick={() => setForm((current) => ({ ...current, dependencies: current.dependencies.filter((value) => value !== id) }))} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{id} <span aria-hidden="true">×</span></button>)}</div>}
           </section>
           {pendingTask && <div className="space-y-1.5">
-            <div><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Successors</h4><p className="mt-1 text-xs text-muted-foreground">Tasks that can start after this new task.</p></div>
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Successors</h4>
             <div className="flex gap-2"><select aria-label="Choose successor task" value={form.successorChoice} onChange={set("successorChoice")} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose existing task…</option>{otherTasks.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select><Button type="button" variant="outline" onClick={() => { addLink("successors", form.successorChoice); setForm((current) => ({ ...current, successorChoice: "" })); }} disabled={!form.successorChoice}>Add</Button></div>
             <div className="flex gap-2"><Input aria-label="Type successor task ID" value={form.successorText} onChange={set("successorText")} placeholder="Or type a task ID" /><Button type="button" variant="outline" onClick={() => { addLink("successors", form.successorText); setForm((current) => ({ ...current, successorText: "" })); }} disabled={!form.successorText.trim()}>Add ID</Button></div>
             {form.successors.length > 0 && <div className="flex flex-wrap gap-1.5">{form.successors.map((id) => <button key={id} type="button" onClick={() => setForm((current) => ({ ...current, successors: current.successors.filter((value) => value !== id) }))} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{id} <span aria-hidden="true">×</span></button>)}</div>}
@@ -291,6 +296,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       requirementId: task.requirementId ?? null,
       dependencies: task.dependencies ?? [],
       assigneeIds: task.assigneeIds ?? [],
+      requiredAssigneeCount: task.requiredAssigneeCount ?? 1,
       durationMinutes: task.durationMinutes,
       start: task.start,
       end: task.end,
@@ -306,6 +312,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       ...(update.assigneeIds !== undefined && {
         assigneeIds: update.assigneeIds,
       }),
+      ...(update.requiredAssigneeCount !== undefined && { requiredAssigneeCount: update.requiredAssigneeCount }),
       ...(update.durationMinutes !== undefined && {
         estimateMinutes: update.durationMinutes,
       }),
@@ -328,6 +335,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         requirementId: previous.requirementId,
         dependencies: previous.dependencies,
         assigneeIds: previous.assigneeIds,
+        requiredAssigneeCount: previous.requiredAssigneeCount,
         estimateMinutes: previous.durationMinutes,
         start: previous.start,
         end: previous.end,
@@ -377,6 +385,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         progress,
         start: start.toISOString(),
         durationMinutes,
+        requiredAssigneeCount: Math.max(1, Number(form.requiredAssigneeCount) || 1),
         end: addWorkingMinutes(
           start,
           durationMinutes,
@@ -438,6 +447,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       baselineStart: start.toISOString(),
       baselineEnd: end.toISOString(),
       durationMinutes,
+      requiredAssigneeCount: 1,
       storyPoints: 1,
       progress: 0,
       status: "not-started",
@@ -590,6 +600,9 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
     if (!editable.length || !team.length || !projectId) return;
 
+    let leaves = [];
+    try { leaves = await fetchScheduleLeaves(projectId); } catch { /* continue with profile and workload signals */ }
+
     // Calculate existing assigned effort for each real team member.
     const plannedMinutes = new Map(
       team.map((person) => [person.id, 0])
@@ -621,11 +634,25 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
     const changes = [];
 
     for (const task of orderedTasks) {
-      const candidates = relevantPeople(task).sort(
-        (a, b) =>
-          (plannedMinutes.get(a.id) ?? 0) -
-          (plannedMinutes.get(b.id) ?? 0)
-      );
+      const taskText = `${task.name ?? ""} ${task.description ?? ""} ${task.role ?? ""}`.toLowerCase();
+      const requiredRole = task.role || "";
+      const allRoleCandidates = relevantPeople(task);
+      const roleMatched = Boolean(requiredRole) && allRoleCandidates.length > 0;
+      const taskStart = new Date(task.start).getTime();
+      const taskEnd = new Date(task.end).getTime();
+      const availableCandidates = allRoleCandidates.filter((person) => !leaves.some((leave) =>
+        leave.member?.id === person.id && new Date(leave.leaveDate).getTime() >= taskStart && new Date(leave.leaveDate).getTime() <= taskEnd
+      ));
+      const candidates = availableCandidates.map((person) => {
+        const skills = (person.skills ?? []).map((skill) => ({ ...skill, normalized: String(skill.name ?? "").toLowerCase() }));
+        const matchedSkills = skills.filter((skill) => skill.normalized && taskText.includes(skill.normalized));
+        const skillScore = matchedSkills.length ? matchedSkills.reduce((sum, skill) => sum + ({ Beginner: 1, Intermediate: 2, Advanced: 3 }[skill.experienceLevel] ?? 1), 0) : 0;
+        const workload = plannedMinutes.get(person.id) ?? 0;
+        const capacity = Math.max(1, (workCalendar.sprintDays ?? 10) * (workCalendar.hoursPerDay ?? 8) * 60);
+        const projected = workload + Math.ceil(getTaskEffortMinutes(task, workCalendar) / Math.max(1, allRoleCandidates.length));
+        const capacityPenalty = Math.max(0, projected - capacity) / capacity;
+        return { person, score: (roleMatched && person.jobTitle === (ROLE_ALIASES[requiredRole] ?? requiredRole) ? 100 : 0) + skillScore * 12 - (projected / capacity) * 20 - capacityPenalty * 100 };
+      }).sort((a, b) => b.score - a.score || (plannedMinutes.get(a.person.id) ?? 0) - (plannedMinutes.get(b.person.id) ?? 0)).map(({ person }) => person);
 
       if (!candidates.length) continue;
 
@@ -637,6 +664,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       );
 
       const peopleNeeded = Math.max(
+        Number(task.requiredAssigneeCount) || 1,
         1,
         Math.ceil(effort / Math.max(1, timelineMinutes)),
         Math.ceil((task.storyPoints ?? 1) / 5)

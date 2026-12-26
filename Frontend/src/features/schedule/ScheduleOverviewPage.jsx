@@ -56,16 +56,18 @@ function buildLevel(key, label, pool, dateLabel) {
 
 export function ScheduleOverviewPage() {
   const { activeProject, activeProjectId } = useActiveProject();
+  const { settings: workCalendar } = useWorkCalendar();
   // Match the default date used by the Day and Week pages so the overview
   // cards describe the selected project's active planning window.
   const overviewDate = activeProject?.activeSprint?.startDate
     ? new Date(activeProject.activeSprint.startDate)
-    : TODAY;
+    : workCalendar.projectStart
+      ? new Date(workCalendar.projectStart)
+      : activeProject?.startDate ? new Date(activeProject.startDate) : TODAY;
   const weekStart = startOfWeek(overviewDate);
   const weekEnd = endOfDay(addDays(weekStart, 6));
   const { role } = useRole();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
-  const { settings: workCalendar } = useWorkCalendar();
   const { pushHistory, saveVersion, versions, refreshSchedule, activeVersion, versionLoading, toggleVersionView, deleteVersion } = useScheduleHistory();
   const isPmUser = role === ROLES.PM;
   const isPM = isPmUser && !activeVersion;
@@ -186,14 +188,9 @@ export function ScheduleOverviewPage() {
     : workCalendar.projectStart
       ? new Date(workCalendar.projectStart)
       : validTaskStarts.length ? new Date(Math.min(...validTaskStarts)) : TODAY;
-  const assignedSprintNumbers = tasks
-    .map((task) => Number.isInteger(task.plannedSprintNumber)
-      ? task.plannedSprintNumber
-      : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null)
-    .filter(Number.isInteger);
   const sprintNumber = hasConfiguredSprint
     ? configuredSprint.number
-    : assignedSprintNumbers.length ? Math.max(...assignedSprintNumbers) : Number(workCalendar.firstSprintNumber ?? 1);
+    : Number(workCalendar.firstSprintNumber ?? 1);
   const sprint = hasConfiguredSprint
     ? configuredSprint
     : { name: `Sprint ${sprintNumber}`, number: sprintNumber };
@@ -204,18 +201,20 @@ export function ScheduleOverviewPage() {
   const sprintEnd = hasConfiguredSprint && configuredSprint.endDate
     ? endOfDay(new Date(configuredSprint.endDate))
     : endOfWorkingDays(sprintStart, sprintDays, workCalendar.workdays);
+  const projectEndDate = tasks.map((task) => new Date(task.end).getTime()).filter(Number.isFinite).reduce((latest, time) => Math.max(latest, time), 0);
+  const plannedSprintEnd = projectEndDate && sprintEnd.getTime() > projectEndDate ? new Date(projectEndDate) : sprintEnd;
   const sprintPool  = sprint
     ? tasks.filter((task) => {
       const assignedSprint = Number.isInteger(task.plannedSprintNumber)
         ? task.plannedSprintNumber
         : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
-      return assignedSprint === null ? overlapsRange(task, sprintStart, sprintEnd) : assignedSprint === sprintNumber;
+      return assignedSprint === null ? overlapsRange(task, sprintStart, plannedSprintEnd) : assignedSprint === sprintNumber;
     })
     : [];
   const levels = [
     buildLevel("day",     "Day",     dayPool, formatShortDate(overviewDate)),
     buildLevel("week",    "Week",    weekPool, `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`),
-    buildLevel("sprint",  "Sprint",  sprintPool, sprint ? `${formatShortDate(sprintStart)} – ${formatShortDate(sprintEnd)}` : "No active sprint"),
+    buildLevel("sprint",  "Sprint",  sprintPool, sprint ? `${formatShortDate(sprintStart)} – ${formatShortDate(plannedSprintEnd)}` : "No active sprint"),
     buildLevel("project", "Project", tasks, "Entire project"),
   ];
   const openGaps = gaps.filter((gap) => gap.status !== "Propagated");

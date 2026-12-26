@@ -113,8 +113,8 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
   };
 
   return <div className="space-y-5">
-    {embedded && !leaveOnly && <div><h2 className="text-xl font-semibold">Resources</h2><p className="mt-1 text-sm text-muted-foreground">Capacity, workload and leave planning for this project team.</p></div>}
-    {!embedded && <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-bold tracking-tight">Resource Management</h2><p className="mt-1 text-sm text-muted-foreground">Manage project resources, skills, availability and workload{activeProject ? ` for ${activeProject.name}` : ""}.</p></div><div className="flex gap-2"><Button variant="outline" onClick={() => setAddOpen(true)}><Import className="h-4 w-4" />Import resources</Button><Button onClick={() => setAddOpen(true)}><UserPlus className="h-4 w-4" />Add resource</Button></div></div>}
+    {embedded && !leaveOnly && <div><h2 className="text-xl font-semibold">Resources</h2></div>}
+    {!embedded && <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-bold tracking-tight">Resource Management</h2></div><div className="flex gap-2"><Button variant="outline" onClick={() => setAddOpen(true)}><Import className="h-4 w-4" />Import resources</Button><Button onClick={() => setAddOpen(true)}><UserPlus className="h-4 w-4" />Add resource</Button></div></div>}
     {!embedded && <div className="flex gap-2 border-b border-border"><Button variant={view === "resources" ? "default" : "ghost"} onClick={() => setView("resources")}>Resources</Button><Button variant={view === "leave" ? "default" : "ghost"} onClick={() => setView("leave")}>Leave Planner</Button></div>}
     {((embedded && !leaveOnly) || (!embedded && view === "resources")) ? <>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">{metrics.map(([label, value, Icon]) => <Card key={label}><CardContent className="flex items-center justify-between p-4"><div><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div><Icon className="h-5 w-5 text-primary" /></CardContent></Card>)}</div>
@@ -143,7 +143,6 @@ function LeavePlanner({ resources, loading, onPlan, currentUser, isPM }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3 className="text-lg font-semibold tracking-tight">Leave planner</h3>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Schedule team time off and review how it affects assigned work.</p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
           {["Full day", "Half day", "Custom hours"].map((type) => <span key={type} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1.5 text-muted-foreground"><Clock3 className="h-3 w-3" />{type}</span>)}

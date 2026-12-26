@@ -22,6 +22,7 @@ import { ResourceAvatar } from "../../../components/common/ResourceAvatar";
 const HEADER_H = 48;
 const PHASE_H  = 32;
 const ROW_H    = 48;
+const PANE_SCROLLBAR_BUFFER_H = 16;
 
 // Fixed-width columns (short, fixed-format content). Name and Resource are
 // flexible — see the flex-basis classes used directly in the header/row markup.
@@ -295,10 +296,11 @@ function GanttBody({
             </div>
           );
         })}
+        <div aria-hidden="true" className="h-12 shrink-0" />
       </div>
 
       {/* ------ Right timeline ------ */}
-      <div ref={rightPaneRef} onScroll={() => syncPaneScroll(rightPaneRef, leftPaneRef)} className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden bg-card scrollbar-thin" style={{ height: `${ganttViewportHeight}px` }} role="presentation">
+      <div ref={rightPaneRef} onScroll={() => syncPaneScroll(rightPaneRef, leftPaneRef)} className="relative min-w-0 flex-1 overflow-auto bg-card scrollbar-thin" style={{ height: `${ganttViewportHeight}px` }} role="presentation">
         <div className="relative" ref={containerRef} style={{ width: usesPx ? `${coordWidth}px` : "100%" }}>
 
               <div className="sticky top-0 z-30 h-12 border-b border-border bg-gradient-to-b from-muted/60 to-muted/25">
@@ -356,6 +358,7 @@ function GanttBody({
               className="pointer-events-none absolute left-0 top-0 z-10 h-full w-full"
               viewBox={`0 0 ${coordWidth} ${timelineHeight}`}
               preserveAspectRatio="none"
+              style={{ height: `${timelineHeight}px` }}
             >
               <defs>
                 <marker id="gantt-dep-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -409,7 +412,7 @@ function GanttBody({
                 onMouseEnter={() => setHoveredRowId(task.id)}
                 onMouseLeave={() => setHoveredRowId((cur) => (cur === task.id ? null : cur))}
                 className={cn(
-                  "border-t border-border/40 transition-colors duration-150",
+                  "h-12 shrink-0 border-t border-border/40 transition-colors duration-150",
                   isHovered ? "bg-blue-50/70 dark:bg-blue-950/25" : isEven ? "bg-card" : "bg-slate-50/80 dark:bg-slate-900/20"
                 )}
               >
@@ -428,6 +431,7 @@ function GanttBody({
               </div>
             );
           })}
+          <div aria-hidden="true" className="h-12" />
         </div>
       </div>
     </div>
@@ -503,13 +507,21 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       ?? "Requirement details unavailable";
   };
 
-  const totalDays  = daysBetween(rangeStart, rangeEnd);
+  // Keep a little room after the final planned date so the last task bar
+  // doesn't end flush against the clipped right edge of the chart.
+  const chartRangeEnd = addDays(rangeEnd, 1);
+  const totalDays  = daysBetween(rangeStart, chartRangeEnd);
   const usesPx     = Boolean(pxPerDay);
   const coordWidth = usesPx ? Math.max(totalDays, 1) * pxPerDay : 100;
 
+  const rangeStartMs = rangeStart.getTime();
+  const chartRangeEndMs = chartRangeEnd.getTime();
+  const timelineDurationMs = Math.max(1, chartRangeEndMs - rangeStartMs);
   const scale = (date) => {
-    const days = daysBetween(rangeStart, date);
-    return usesPx ? days * pxPerDay : (days / Math.max(totalDays, 1)) * 100;
+    const time = new Date(date).getTime();
+    const clampedTime = Math.min(Math.max(time, rangeStartMs), chartRangeEndMs);
+    const fraction = (clampedTime - rangeStartMs) / timelineDurationMs;
+    return fraction * (usesPx ? coordWidth : 100);
   };
 
   const ticks = useMemo(
@@ -528,58 +540,6 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       tasks: phase.tasks.filter((t) => new Date(t.end) >= rangeStart && new Date(t.start) <= rangeEnd),
     }))
     .filter((phase) => phase.tasks.length > 0);
-
-  const { rowMeta, timelineHeight } = useMemo(() => {
-    let y = HEADER_H;
-    const meta = new Map();
-    if (groupByPhaseRequirement) {
-      visiblePhases.forEach((phase) => {
-        y += PHASE_H;
-        if (!collapsed.has(phase.id)) {
-          const groups = new Map();
-          phase.tasks.forEach((task) => { const id = task.requirementId || "unlinked"; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(task); });
-          groups.forEach((tasks, requirementId) => {
-            y += PHASE_H;
-            if (!collapsed.has(`requirement:${phase.id}:${requirementId}`)) tasks.forEach((task) => {
-              meta.set(task.id, { y: y + ROW_H / 2, x1: scale(task.start), x2: scale(task.end) });
-              y += ROW_H;
-            });
-          });
-        }
-      });
-    } else if (groupByRequirement) {
-      const groups = new Map();
-      visiblePhases.flatMap((phase) => phase.tasks).forEach((task) => {
-        const id = task.requirementId || "unlinked";
-        if (!groups.has(id)) groups.set(id, []);
-        groups.get(id).push(task);
-      });
-      groups.forEach((tasks, requirementId) => {
-        y += PHASE_H;
-        if (!collapsed.has(`requirement:${requirementId}`)) tasks.forEach((task) => {
-          meta.set(task.id, { y: y + ROW_H / 2, x1: scale(task.start), x2: scale(task.end) });
-          y += ROW_H;
-        });
-      });
-    } else visiblePhases.forEach((phase) => {
-      y += PHASE_H;
-      if (!collapsed.has(phase.id)) phase.tasks.forEach((task) => {
-        meta.set(task.id, { y: y + ROW_H / 2, x1: scale(task.start), x2: scale(task.end) });
-        y += ROW_H;
-      });
-    });
-    return { rowMeta: meta, timelineHeight: y };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phases, rangeStart, rangeEnd, collapsed, pxPerDay, renderTick, groupByRequirement, groupByPhaseRequirement, workCalendar]);
-
-  const dependencyLines = [];
-  rowMeta.forEach((toPos, taskId) => {
-    const task = taskById.get(taskId);
-    (task?.dependencies ?? []).map(dependencyTaskId).filter(Boolean).forEach((depId) => {
-      const fromPos = rowMeta.get(depId);
-      if (fromPos) dependencyLines.push({ key: `${depId}->${taskId}`, x1: fromPos.x2, y1: fromPos.y, x2: toPos.x1, y2: toPos.y });
-    });
-  });
 
   const toggleCollapsed = (phaseId) => {
     setCollapsed((prev) => {
@@ -683,7 +643,46 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
     flatRows.push({ type: "phase", phase });
     if (!collapsed.has(phase.id)) phase.tasks.forEach((task) => flatRows.push({ type: "task", task, phase, num: taskNum++ }));
   });
-  let ganttViewportHeight = HEADER_H;
+
+  // Derive connector positions from the same rows that are rendered. This
+  // keeps dependency endpoints aligned when phase/requirement groups collapse
+  // or reorder the visible tasks.
+  const rowMeta = new Map();
+  let timelineHeight = HEADER_H;
+  flatRows.forEach((row) => {
+    if (row.type === "task") {
+      rowMeta.set(row.task.id, {
+        y: timelineHeight + ROW_H / 2,
+        x1: scale(row.task.start),
+        x2: scale(row.task.end),
+      });
+      timelineHeight += ROW_H;
+    } else {
+      timelineHeight += PHASE_H;
+    }
+  });
+
+  const dependencyLines = [];
+  rowMeta.forEach((toPos, taskId) => {
+    const task = taskById.get(taskId);
+    (task?.dependencies ?? []).map(dependencyTaskId).filter(Boolean).forEach((depId) => {
+      const fromPos = rowMeta.get(depId);
+      if (!fromPos) return;
+      const type = task.dependencyLinks?.find((link) => link.predecessorTaskId === depId)?.type ?? "FS";
+      const [x1, x2] = type === "SS"
+        ? [fromPos.x1, toPos.x1]
+        : type === "FF"
+          ? [fromPos.x2, toPos.x2]
+          : type === "SF"
+            ? [fromPos.x1, toPos.x2]
+            : [fromPos.x2, toPos.x1];
+      dependencyLines.push({ key: `${depId}->${taskId}`, x1, y1: fromPos.y, x2, y2: toPos.y });
+    });
+  });
+
+  // The left pane can show a horizontal scrollbar. Reserve its height so
+  // the final visible task row isn't cropped at the bottom of the chart.
+  let ganttViewportHeight = HEADER_H + PANE_SCROLLBAR_BUFFER_H;
   let visibleTaskRows = 0;
   for (const row of flatRows) {
     if (visibleTaskRows >= 25) break;
@@ -693,7 +692,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const bodyProps = {
     ganttViewportHeight,
     flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
-    rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
+    rangeStart, rangeEnd: chartRangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
     dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM: canEditSchedule,
     teamById,
     handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
@@ -705,7 +704,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <GanttChartSquare className="h-3.5 w-3.5" />
-          Gantt Chart <span className="ml-1 text-[10px] font-normal">· 25 task rows at a time; scroll the task list to move the timeline</span>
+          Gantt Chart
         </span>
         <div className="hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground md:flex" aria-label="Gantt legend">
           {groupByPhaseRequirement && <><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-indigo-600" />Sprint</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-sky-600" />Requirement</span></>}

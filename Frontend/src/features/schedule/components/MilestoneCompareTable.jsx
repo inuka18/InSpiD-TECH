@@ -40,7 +40,7 @@ export function MilestoneCompareTable({ tasks = [] }) {
               ))}
             </tr></thead>
             <tbody>
-              {milestones.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-muted-foreground">No milestones yet. Mark a task as a milestone in the Gantt chart to track it here.</td></tr>}
+              {milestones.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-muted-foreground">No milestones.</td></tr>}
               {milestones.map((task, index) => {
                 const variance = varianceDays(task);
                 const late = isLate(task);

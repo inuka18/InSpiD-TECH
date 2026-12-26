@@ -1,8 +1,9 @@
 import { addWorkingDays, endOfWorkingDays } from "../context/WorkCalendarContext";
 
 const explicitSprintOf = (task) => Number.isInteger(task.plannedSprintNumber)
+  && task.plannedSprintNumber > 0
   ? task.plannedSprintNumber
-  : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null;
+  : task.status === "done" && Number.isInteger(task.sprintNumber) && task.sprintNumber > 0 ? task.sprintNumber : null;
 
 export function buildProjectSprints(tasks = [], activeSprint, settings = {}) {
   if (!tasks.length) return [];
@@ -16,19 +17,23 @@ export function buildProjectSprints(tasks = [], activeSprint, settings = {}) {
   const ends = validDates(tasks.map((task) => task.end ?? task.baselineEnd));
   if (!starts.length || !ends.length) return [];
 
-  const projectStart = activeStart && !Number.isNaN(activeStart.getTime())
-    ? activeStart
-    : configuredStart && !Number.isNaN(configuredStart.getTime())
-      ? configuredStart
-      : new Date(Math.min(...starts.map((date) => date.getTime())));
+  const projectStartCandidates = [
+    ...starts.map((date) => date.getTime()),
+    ...(configuredStart && !Number.isNaN(configuredStart.getTime()) ? [configuredStart.getTime()] : []),
+    ...(activeStart && !Number.isNaN(activeStart.getTime()) ? [activeStart.getTime()] : []),
+  ];
+  const projectStart = new Date(Math.min(...projectStartCandidates));
   const projectEnd = new Date(Math.max(...ends.map((date) => date.getTime())));
   projectStart.setHours(Number(settings.startHour ?? 9), 0, 0, 0);
 
-  const configuredSprintNumber = Number(activeSprint?.number ?? settings.firstSprintNumber ?? 1);
-  const firstSprintNumber = Number.isFinite(configuredSprintNumber) && configuredSprintNumber >= 1
-    ? Math.floor(configuredSprintNumber)
-    : Math.max(1, Number(settings.firstSprintNumber) || 1);
   const assignedNumbers = tasks.map(explicitSprintOf).filter(Number.isInteger);
+  const configuredSprintNumber = Number(settings.firstSprintNumber ?? activeSprint?.number ?? 1);
+  const validConfiguredSprintNumber = Number.isFinite(configuredSprintNumber) && configuredSprintNumber >= 1
+    ? Math.floor(configuredSprintNumber)
+    : 1;
+  const firstSprintNumber = assignedNumbers.length
+    ? Math.min(...assignedNumbers)
+    : validConfiguredSprintNumber;
   const lastAssignedNumber = assignedNumbers.length ? Math.max(...assignedNumbers) : firstSprintNumber;
   const sprints = [];
   let start = addWorkingDays(projectStart, 0, workdays);
@@ -62,6 +67,23 @@ export function buildProjectSprints(tasks = [], activeSprint, settings = {}) {
     }
 
     start = nextStart;
+  }
+
+  const includedTaskIds = new Set(sprints.flatMap((sprint) => sprint.tasks.map((task) => task.id ?? task.taskId)));
+  const ungroupedTasks = tasks.filter((task) => !includedTaskIds.has(task.id ?? task.taskId));
+  if (ungroupedTasks.length) {
+    const ungroupedStarts = validDates(ungroupedTasks.map((task) => task.start ?? task.baselineStart));
+    const ungroupedEnds = validDates(ungroupedTasks.map((task) => task.end ?? task.baselineEnd));
+    sprints.push({
+      id: "project-sprint-unplanned",
+      number: null,
+      label: "Unplanned tasks",
+      name: "Tasks outside the sprint plan",
+      isActive: false,
+      start: new Date(Math.min(...ungroupedStarts.map((date) => date.getTime()))),
+      end: new Date(Math.max(...ungroupedEnds.map((date) => date.getTime()))),
+      tasks: ungroupedTasks,
+    });
   }
 
   return sprints;

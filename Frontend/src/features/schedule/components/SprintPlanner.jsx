@@ -102,7 +102,7 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
       <div className="mb-4 rounded-lg border border-border bg-muted/20 p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold">Requirement plan</p>
-          <span className="text-[10px] text-muted-foreground">{requirementPlan.requirements.length} requirements · grouped by task effort</span>
+          <span className="text-[10px] text-muted-foreground">{requirementPlan.requirements.length} requirements</span>
         </div>
         <div className="max-h-48 space-y-1 overflow-y-auto pr-1">
           {phasesLoading ? <p className="py-3 text-center text-xs text-muted-foreground">Loading tasks…</p> : requirementPlan.requirements.length === 0 ? <p className="py-3 text-center text-xs text-muted-foreground">No linked requirements to plan.</p> : requirementPlan.requirements.map((requirement) => (

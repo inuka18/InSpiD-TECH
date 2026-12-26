@@ -21,6 +21,7 @@ const scheduleTaskSchema = new mongoose.Schema({
   status: { type: String, enum: ['not-started', 'in-progress', 'review', 'done'], default: 'not-started' },
   progress: { type: Number, min: 0, max: 100, default: 0 },
   assigneeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  requiredAssigneeCount: { type: Number, min: 1, max: 50, default: 1 },
   start: { type: Date, required: true },
   end: { type: Date, required: true },
   baselineStart: { type: Date, required: true, immutable: true },

@@ -16,6 +16,7 @@ import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";
 import { useRole, ROLES } from "../../context/RoleContext";
 import { addWorkingDays, endOfWorkingDays, useWorkCalendar } from "./context/WorkCalendarContext";
+import { getProjectDateRange } from "./lib/projectDateRange";
 import {
   flattenTasks,
   isAtRisk,
@@ -54,18 +55,12 @@ export function SprintViewPage() {
     : settings.projectStart
       ? new Date(settings.projectStart)
       : earliestTaskStart && !Number.isNaN(earliestTaskStart.getTime()) ? earliestTaskStart : TODAY;
-  const assignedSprintNumbers = tasks
-    .map((task) => Number.isInteger(task.plannedSprintNumber)
-      ? task.plannedSprintNumber
-      : task.status === "done" && Number.isInteger(task.sprintNumber) ? task.sprintNumber : null)
-    .filter(Number.isInteger);
-  const inferredSprintNumber = assignedSprintNumbers.length
-    ? Math.max(...assignedSprintNumbers)
-    : firstSprintNumber;
-  const baseSprintNumber = hasConfiguredSprint ? sprint.number : inferredSprintNumber;
+  const baseSprintNumber = hasConfiguredSprint ? sprint.number : firstSprintNumber;
   const sprintLengthDays = Number(settings.sprintDays ?? 10);
+  const { end: projectEnd } = getProjectDateRange(tasks, activeProject, settings);
   const sprintStart = addWorkingDays(sprintAnchor, sprintOffset * sprintLengthDays, settings.workdays);
-  const sprintEnd = endOfWorkingDays(sprintStart, sprintLengthDays, settings.workdays);
+  const plannedSprintEnd = endOfWorkingDays(sprintStart, sprintLengthDays, settings.workdays);
+  const sprintEnd = projectEnd && plannedSprintEnd > projectEnd ? projectEnd : plannedSprintEnd;
   const sprintNumber = baseSprintNumber + sprintOffset;
   const sprintLabel = sprintOffset === 0 && hasConfiguredSprint ? sprint.name : `Sprint ${sprintNumber}`;
 
@@ -97,10 +92,10 @@ export function SprintViewPage() {
               </CardDescription>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <Button variant="outline" size="sm" onClick={() => setSprintOffset((o) => o - 1)}>
+              <Button variant="outline" size="sm" onClick={() => setSprintOffset((o) => o - 1)} disabled={sprintOffset <= 0}>
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setSprintOffset((o) => o + 1)}>
+              <Button variant="outline" size="sm" onClick={() => setSprintOffset((o) => o + 1)} disabled={Boolean(projectEnd && sprintEnd >= projectEnd)}>
                 <ChevronRight className="h-4 w-4" />
               </Button>
               <Button variant="outline" size="sm" onClick={() => setCompareOpen(true)}>
