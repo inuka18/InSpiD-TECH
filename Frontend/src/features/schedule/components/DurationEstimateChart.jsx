@@ -32,7 +32,6 @@ export function DurationEstimateChart({ tasks = [], onSelectTask }) {
           </button>
         );
       })}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground"><span>Planned = original baseline duration</span><span>Forecast = current re-optimized duration</span></div>
     </div>
   );
 }

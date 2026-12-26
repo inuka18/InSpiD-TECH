@@ -13,6 +13,7 @@ import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { useRole, ROLES } from "../../../context/RoleContext";
 import { getTaskEffortMinutes } from "../lib/requirementPlanner";
 import { updateScheduleTask } from "../../../services/schedulePhasesService";
+import { getProjectDateRange } from "../lib/projectDateRange";
 
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -75,12 +76,14 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const canReschedule = role === ROLES.PM && !activeVersion;
 
 
-  useEffect(() => {
-    setMonthAnchor(new Date(TODAY));
-  }, [projectId]);
-
-
   const tasks = useMemo(() => flattenTasks(phases), [phases, settings]);
+  const { start: projectStart, end: projectEnd } = getProjectDateRange(tasks, project, settings);
+
+  useEffect(() => {
+    setMonthAnchor(new Date(projectStart ?? TODAY));
+    setSelectedDate(null);
+  }, [projectId, projectStart?.getTime()]);
+
   const leaveByDate = useMemo(() => {
     const entries = new Map();
     const addLeave = (date, name, label) => {
@@ -109,6 +112,9 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const days = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
   const anchorMonth = monthAnchor.getMonth();
   const monthLabel = monthAnchor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const firstPlannedMonth = projectStart ? new Date(projectStart.getFullYear(), projectStart.getMonth(), 1) : null;
+  const lastPlannedMonth = projectEnd ? new Date(projectEnd.getFullYear(), projectEnd.getMonth(), 1) : null;
+  const monthDate = new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1);
   const sprint = project?.activeSprint;
   const sprintStartDate = sprint ? addWorkingDays(new Date(sprint.startDate), 0, settings.workdays) : null;
   const sprintEndDate = sprintStartDate ? endOfWorkingDays(sprintStartDate, Number(settings.sprintDays ?? 10), settings.workdays) : null;
@@ -208,17 +214,17 @@ export function CalendarView({ projectId, project, onOpenDay }) {
       <div className="grid grid-cols-3 items-center">
         <div />
         <div className="flex items-center justify-center gap-1.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftYear(-1)} aria-label="Previous year">
+          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftYear(-1)} aria-label="Previous year" disabled={Boolean(firstPlannedMonth && monthDate <= firstPlannedMonth)}>
             <ChevronsLeft className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftMonth(-1)} aria-label="Previous month">
+          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftMonth(-1)} aria-label="Previous month" disabled={Boolean(firstPlannedMonth && monthDate <= firstPlannedMonth)}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <h3 className="min-w-[10rem] text-center text-lg font-semibold text-foreground">{monthLabel}</h3>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftMonth(1)} aria-label="Next month">
+          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftMonth(1)} aria-label="Next month" disabled={Boolean(lastPlannedMonth && monthDate >= lastPlannedMonth)}>
             <ChevronRight className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftYear(1)} aria-label="Next year">
+          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full" onClick={() => shiftYear(1)} aria-label="Next year" disabled={Boolean(lastPlannedMonth && monthDate >= lastPlannedMonth)}>
             <ChevronsRight className="h-4 w-4" />
           </Button>
         </div>
@@ -240,7 +246,7 @@ export function CalendarView({ projectId, project, onOpenDay }) {
         const saved = await setSettings({ ...settings, specialHolidays: [...holidays, { date: `${holidayDate}T00:00:00.000Z`, name }] });
         if (saved) { setHolidayDate(""); setHolidayName(""); refreshSchedule(); }
       }}>
-        <div className="mr-auto"><p className="text-sm font-semibold">Special holidays</p><p className="text-xs text-muted-foreground">Add a project holiday to mark it on this calendar.</p></div>
+        <p className="mr-auto text-sm font-semibold">Special holidays</p>
         <label className="grid gap-1 text-xs text-muted-foreground">Date<input required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>
         <label className="grid gap-1 text-xs text-muted-foreground">Holiday name<input required maxLength={80} value={holidayName} onChange={(event) => setHolidayName(event.target.value)} placeholder="Holiday name" className="h-9 w-40 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>
         <Button type="submit" size="sm" disabled={!holidayDate || !holidayName.trim()}>Add holiday</Button>
@@ -276,7 +282,8 @@ export function CalendarView({ projectId, project, onOpenDay }) {
           const specialHoliday = (settings.specialHolidays ?? []).find((holiday) => dateKey(holiday.date) === dateKey(day));
           const weekend = !settings.workdays.includes(day.getDay());
           const isWorkingDay = settings.workdays.includes(day.getDay()) && !specialHoliday;
-          const dayTasks = inMonth && isWorkingDay ? tasksForDay(day) : [];
+          const inProject = (!projectStart || day >= projectStart) && (!projectEnd || day <= projectEnd);
+          const dayTasks = inMonth && inProject && isWorkingDay ? tasksForDay(day) : [];
           const milestoneCount = dayTasks.filter((task) => task.milestone).length;
           const inSprint = sprint && day >= sprintStartDate && day <= sprintEndDate;
           const sprintStart = sprint && isSameDay(day, sprintStartDate);
@@ -286,13 +293,14 @@ export function CalendarView({ projectId, project, onOpenDay }) {
             <button
               key={idx}
               type="button"
+              disabled={!inProject}
               onClick={() => openDay(day)}
               onDragOver={canReschedule && isWorkingDay ? (event) => event.preventDefault() : undefined}
               onDrop={canReschedule && isWorkingDay ? (event) => handleTaskDrop(event, day) : undefined}
               aria-label={`Open day view for ${day.toLocaleDateString()}`}
               className={cn(
                 "min-h-[6.5rem] rounded-lg border p-2 text-left transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                inMonth ? "border-border bg-background" : "border-border/50 bg-muted/20",
+                inMonth && inProject ? "border-border bg-background" : "border-border/50 bg-muted/20",
                 inMonth && weekend && "border-rose-100 bg-rose-50/70",
                 inMonth && specialHoliday && "border-rose-200 bg-rose-50/80",
                 inMonth && !isWorkingDay && "opacity-75",

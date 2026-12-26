@@ -112,7 +112,6 @@ export function ImpactReschedulePanel({
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><GitBranch className="h-4 w-4" /></div>
           <div>
             <p className="text-sm font-semibold text-foreground">Apply assessed impact to schedule</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Creates a version snapshot first, then updates the affected task dates in every Schedule Gantt.</p>
           </div>
         </div>
         <Badge variant="outline">{eligibleRuns.length} handoff{eligibleRuns.length === 1 ? "" : "s"}</Badge>
@@ -138,7 +137,7 @@ export function ImpactReschedulePanel({
         <span>{affectedTasks.length} linked task{affectedTasks.length === 1 ? "" : "s"}</span>
         {affectedTasks.length > 0 && <span>Current window: {formatShortDate(affectedTasks[0].start)} onward</span>}
       </div>
-      {affectedTasks.length === 0 && <p className="mt-3 text-xs text-status-atrisk-fg">This handoff has no linked schedule tasks, so there is nothing to re-schedule yet.</p>}
+      {affectedTasks.length === 0 && <p className="mt-3 text-xs text-status-atrisk-fg">No linked tasks.</p>}
     </div>
   );
 }

@@ -35,9 +35,10 @@ import {
   isOnLeaveOnDate,
   taskAssigneeIds,
 } from "./lib/scheduleUtils";
+import { getProjectDateRange } from "./lib/projectDateRange";
 
 export function DayViewPage() {
-  const { activeProjectId } = useScheduleView();
+  const { activeProject, activeProjectId } = useScheduleView();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
   const { settings: workCalendar } = useWorkCalendar();
   const { data: capacity } = useResourceCapacity(activeProjectId);
@@ -48,9 +49,13 @@ export function DayViewPage() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const tasks = useMemo(() => flattenTasks(phases), [phases]);
+  const { start: projectStart, end: projectEnd } = getProjectDateRange(tasks, activeProject, workCalendar);
+  const lastProjectDay = projectEnd ? new Date(projectEnd.getFullYear(), projectEnd.getMonth(), projectEnd.getDate()) : null;
   useEffect(() => {
+    if (loading) return;
     setViewDate(new Date(TODAY));
-  }, [activeProjectId]);
+  }, [activeProjectId, loading]);
 
   // Deep link support: the Variance Drill-Down modal's task cards (and
   // Activity Feed / Notifications) land here with ?date=<iso> to jump
@@ -61,18 +66,23 @@ export function DayViewPage() {
     // Calendar links use a date-only value. Parsing it at midday keeps the
     // selected calendar day stable in every browser time zone.
     const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? `${dateParam}T12:00:00` : dateParam);
-    if (!Number.isNaN(parsed.getTime())) setViewDate(parsed);
+    if (!Number.isNaN(parsed.getTime())) {
+      const bounded = projectStart && parsed < projectStart
+        ? projectStart
+        : lastProjectDay && parsed > lastProjectDay ? lastProjectDay : parsed;
+      setViewDate(bounded);
+    }
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete("date");
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, projectStart?.getTime(), lastProjectDay?.getTime()]);
 
   const dayTasks = useMemo(
-    () => flattenTasks(phases).filter((t) => isTaskActiveOn(t, viewDate)),
-    [phases, viewDate, workCalendar]
+    () => tasks.filter((t) => isTaskActiveOn(t, viewDate)),
+    [tasks, viewDate, workCalendar]
   );
   const viewDateKey = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, "0")}-${String(viewDate.getDate()).padStart(2, "0")}`;
   const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === viewDateKey);
@@ -101,7 +111,7 @@ export function DayViewPage() {
             {specialHoliday && <Badge className="mt-2 border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800">Special holiday: {specialHoliday.name}</Badge>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="outline" size="sm" onClick={() => setViewDate((d) => addDays(d, -1))}>
+            <Button variant="outline" size="sm" onClick={() => setViewDate((d) => addDays(d, -1))} disabled={Boolean(projectStart && viewDate <= projectStart)}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <Button
@@ -111,7 +121,7 @@ export function DayViewPage() {
             >
               Today
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setViewDate((d) => addDays(d, 1))}>
+            <Button variant="outline" size="sm" onClick={() => setViewDate((d) => addDays(d, 1))} disabled={Boolean(lastProjectDay && viewDate >= lastProjectDay)}>
               <ChevronRight className="h-4 w-4" />
             </Button>
             <Button variant="outline" size="sm" onClick={() => setCompareOpen(true)}>

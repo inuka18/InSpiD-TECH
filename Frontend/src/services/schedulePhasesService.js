@@ -31,6 +31,7 @@ export async function fetchSchedulePhases(projectId) {
         name: task.name,
         assigneeId: task.assigneeId ?? task.assigneeIds?.[0] ?? null,
         assigneeIds: task.assigneeIds ?? [],
+        requiredAssigneeCount: task.requiredAssigneeCount ?? 1,
         baselineStart: task.baselineStart ?? task.start,
         baselineEnd: task.baselineEnd ?? task.end,
         dependencies: task.dependencies ?? [],
@@ -56,6 +57,11 @@ export async function fetchScheduleTask(projectId, taskId) {
 export async function fetchScheduleTasks(projectId) {
   if (!projectId) return [];
   return api(`${schedulePath(projectId)}/tasks`);
+}
+
+export async function fetchScheduleLeaves(projectId) {
+  if (!projectId) return [];
+  return api(`${schedulePath(projectId)}/leaves`);
 }
 
 // Save a persistent schedule snapshot in MongoDB.
@@ -123,6 +129,7 @@ export async function createScheduleTask(projectId, task) {
         status: task.status ?? "not-started",
         progress: task.progress ?? 0,
         assigneeIds: task.assigneeIds ?? [],
+        requiredAssigneeCount: task.requiredAssigneeCount ?? 1,
         start: task.start,
         end: task.end,
         baselineStart: task.baselineStart ?? task.start,

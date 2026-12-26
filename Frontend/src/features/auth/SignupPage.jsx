@@ -82,7 +82,7 @@ export function SignupPage() {
               <Label htmlFor="jobTitle">Resource role</Label>
               <select id="jobTitle" required value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                 <option value="" disabled>Select your role</option>
-                <option>Quality Assurance</option>
+                <option>Business Analyst</option>
                 <option>QA Engineer</option>
                 <option>Backend Developer</option>
                 <option>Frontend Developer</option>

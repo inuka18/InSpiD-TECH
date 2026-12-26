@@ -48,9 +48,11 @@ export function WeekViewPage() {
   const [compareOpen, setCompareOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const tasks = useMemo(() => flattenTasks(phases), [phases]);
   const baseWeekStart = startOfWeek(TODAY);
   const weekStart = addDays(baseWeekStart, weekOffset * 7);
-  const weekEnd = endOfDay(addDays(weekStart, 6));
+  const fullWeekEnd = endOfDay(addDays(weekStart, 6));
+  const weekEnd = fullWeekEnd;
   const isCurrentWeek = weekStart <= TODAY && weekEnd >= TODAY;
 
   useEffect(() => {
@@ -74,8 +76,8 @@ export function WeekViewPage() {
   }, [searchParams, loading, phases]);
 
   const weekTasks = useMemo(
-    () => flattenTasks(phases).filter((t) => overlapsRange(t, weekStart, weekEnd)),
-    [phases, weekStart, weekEnd, workCalendar]
+    () => tasks.filter((t) => overlapsRange(t, weekStart, weekEnd)),
+    [tasks, weekStart, weekEnd, workCalendar]
   );
   const delayedTasks = weekTasks.filter(isAtRisk);
   const peopleCount = new Set(weekTasks.flatMap(taskAssigneeIds)).size;
@@ -84,9 +86,9 @@ export function WeekViewPage() {
       const date = addDays(weekStart, index);
       const dayKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
       const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === dayKey);
-      return { date, specialHoliday, tasks: flattenTasks(phases).filter((task) => isTaskActiveOn(task, date)) };
+      return { date, specialHoliday, tasks: tasks.filter((task) => isTaskActiveOn(task, date)) };
     }).filter(({ date, specialHoliday }) => workCalendar.workdays.includes(date.getDay()) || specialHoliday),
-    [phases, weekStart, workCalendar]
+    [tasks, weekStart, workCalendar]
   );
   const leaveAssignments = useMemo(() => {
     const calendarDates = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
@@ -133,7 +135,6 @@ export function WeekViewPage() {
               <Button variant="outline" size="icon" className="h-9 w-9" aria-label="Next week" title="Next week" onClick={() => setWeekOffset((o) => o + 1)}>
                 <ChevronRight className="h-4 w-4" />
               </Button>
-              {weekOffset !== 0 && <Button variant="outline" size="sm" onClick={() => setWeekOffset(0)}>This week</Button>}
               <Button variant="outline" size="sm" onClick={() => setCompareOpen(true)}>
                 <GitCompare className="h-4 w-4" />
                 Original Schedule

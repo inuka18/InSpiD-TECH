@@ -65,7 +65,7 @@ function ScheduleLayoutInner() {
                   <CalendarRange className="h-4 w-4" />
                   Sprint Planner
                 </Button>
-                {plannerOpen && <SprintPlanner projectId={activeProject?.id} projectStart={activeProject?.activeSprint?.startDate ?? activeProject?.startDate} firstSprintNumber={activeProject?.activeSprint?.number ?? 1} onClose={() => setPlannerOpen(false)} />}
+                {plannerOpen && <SprintPlanner projectId={activeProject?.id} projectStart={activeProject?.activeSprint?.startDate ?? activeProject?.startDate} firstSprintNumber={activeProject?.activeSprint?.number > 0 ? activeProject.activeSprint.number : 1} onClose={() => setPlannerOpen(false)} />}
               </div>
             )}
             {isPM && activeProject?.id && <Button asChild variant="outline" size="sm" className="border-border/80 bg-background shadow-sm"><Link to={`/projects/${activeProject.id}/schedule/task-engineering`}><Workflow className="h-4 w-4" />Task Engine</Link></Button>}
@@ -86,7 +86,7 @@ function ScheduleLayoutInner() {
         <Button variant="outline" size="sm" onClick={() => toggleVersionView(activeVersion.id)}>Back to live schedule</Button>
       </div>}
 
-        <div className="mt-5 flex gap-1 overflow-x-auto border-b border-border/80 scrollbar-thin">
+        <div className="mt-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border/80 scrollbar-thin">
           {SUB_NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}

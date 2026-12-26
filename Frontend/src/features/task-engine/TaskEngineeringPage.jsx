@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
-  Cpu,
   Edit3,
   ExternalLink,
   FileText,
@@ -423,14 +422,12 @@ export function TaskEngineeringPage() {
   return (
     <div className="space-y-5 pb-8">
       <header>
-        <div className="flex items-center gap-2 text-primary"><Cpu className="h-4 w-4" /><span className="text-xs font-semibold uppercase tracking-wider">C3 · Planning intelligence</span></div>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">Task engineering</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Review task breakdowns for every project requirement, confirm them together, then review and confirm person-hour estimates.</p>
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
-        <div><p className="text-xs font-semibold text-foreground">Source: C1 Requirements</p><p className="mt-0.5 text-xs text-muted-foreground">Requirement IDs, titles, descriptions, and current statuses are read from C1. Generated tasks stay linked to their source requirement.</p></div>
-        <Button asChild size="sm" variant="outline"><Link to={`/projects/${activeProjectId}/requirements/list`}>View C1 requirements <ExternalLink /></Link></Button>
+        <p className="text-xs font-semibold text-foreground">Requirements</p>
+        <Button asChild size="sm" variant="outline"><Link to={`/projects/${activeProjectId}/requirements/list`}>View requirements <ExternalLink /></Link></Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -445,7 +442,7 @@ export function TaskEngineeringPage() {
       {step === "tasks" ? (
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-            <div><CardTitle>Review all requirements</CardTitle><p className="mt-1 text-xs text-muted-foreground">Edit any task before confirming the complete project breakdown.</p></div>
+            <CardTitle>Review all requirements</CardTitle>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => withBusy("refresh", loadTasks)} disabled={tasksLoading || Boolean(busyAction)}>{tasksLoading || busyAction === "refresh" ? <LoaderCircle className="animate-spin" /> : <RefreshCw />} Refresh</Button>
               <Button size="sm" variant="outline" onClick={generateMissingBreakdowns} disabled={requirementsLoading || missingBreakdownCount === 0 || Boolean(busyAction)}>{busyAction === "generate" ? <LoaderCircle className="animate-spin" /> : <Sparkles />} Generate missing ({missingBreakdownCount})</Button>
@@ -453,15 +450,13 @@ export function TaskEngineeringPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {taskList.total > PAGE_SIZE && <ListPagination label="tasks" page={taskList.page} total={taskList.total} onPageChange={setTaskPage} />}
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-3 text-[11px]"><span className="mr-1 font-semibold text-muted-foreground">Color guide</span><Badge className="border-cyan-300 bg-cyan-50 text-cyan-900 dark:border-cyan-900 dark:bg-cyan-950/50 dark:text-cyan-200">Requirement</Badge><Badge className="border-violet-300 bg-violet-100 text-violet-900 dark:border-violet-800 dark:bg-violet-900/60 dark:text-violet-100">Parent task</Badge><Badge className="border-sky-300 bg-sky-100 text-sky-900 dark:border-sky-800 dark:bg-sky-900/60 dark:text-sky-100">Subtask</Badge><Badge className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">Dependency</Badge><Badge className="border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">Resource role</Badge></div>
             {requirementsLoading || tasksLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" />Loading project requirements and tasks…</div>
               : requirements.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">This project has no requirements to review.</p>
                 : taskList.groups.map(({ requirement, tasks: requirementTasks }) => <RequirementTaskGroup key={requirement.id} requirement={requirement} tasks={requirementTasks} editingTaskId={editingTaskId} draft={draft} busyAction={busyAction} onEdit={(task) => { setEditingTaskId(task.taskId); setDraft(taskDraft(task)); }} onDraft={(changes) => setDraft((current) => ({ ...current, ...changes }))} onSave={(task) => saveTask(task)} onCancel={() => { setEditingTaskId(null); setDraft(null); }} />)}
-            {!requirementsLoading && !tasksLoading && taskList.total === 0 && requirements.length > 0 && <p className="py-8 text-center text-sm text-muted-foreground">No generated task rows yet. Generate breakdowns for the missing requirements above.</p>}
+            {!requirementsLoading && !tasksLoading && taskList.total === 0 && requirements.length > 0 && <p className="py-8 text-center text-sm text-muted-foreground">No task rows.</p>}
 
             {taskList.total > PAGE_SIZE && <ListPagination label="tasks" page={taskList.page} total={taskList.total} onPageChange={setTaskPage} />}
             <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-muted-foreground">{allTasksApproved ? `All ${taskCount} tasks are already approved. Continue to review their durations.` : `This confirms task approvals for all ${taskCount} tasks in one PM action. Duration estimation starts after confirmation.`}</p>
               {allTasksApproved ? <Button onClick={() => setStep("durations")} disabled={Boolean(busyAction)}>Review durations <ChevronRight /></Button> : <Button onClick={confirmAllTasks} disabled={!canConfirmTasks || requirementsLoading || missingBreakdownCount > 0}>
                 {busyAction === "confirm-tasks" ? <LoaderCircle className="animate-spin" /> : <Check />} Confirm all task breakdowns <ChevronRight />
               </Button>}
@@ -471,7 +466,7 @@ export function TaskEngineeringPage() {
       ) : step === "durations" ? (
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-            <div><CardTitle>Review all duration estimates</CardTitle><p className="mt-1 text-xs text-muted-foreground">Predictions and PM adjustments are in person-hours, not calendar time.</p></div>
+            <CardTitle>Review all duration estimates</CardTitle>
             <Button size="sm" variant="outline" onClick={estimateRemaining} disabled={Boolean(busyAction) || allDurationsEstimated}>{busyAction === "estimate" ? <LoaderCircle className="animate-spin" /> : <Sparkles />} Estimate remaining</Button>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -485,7 +480,6 @@ export function TaskEngineeringPage() {
             {durationList.total === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No task durations are available yet.</p>}
             {durationList.total > PAGE_SIZE && <ListPagination label="duration rows" page={durationList.page} total={durationList.total} onPageChange={setDurationPage} />}
             <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-muted-foreground">{allDurationsApproved ? "Every estimate is already approved. Continue directly to schedule planning or review either approved list." : "Review or adjust each estimate, then confirm them together for schedule planning."}</p>
               {allDurationsApproved ? <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setStep("tasks")}>Review approved tasks</Button><Button onClick={scheduleNow} disabled={Boolean(busyAction)}>{busyAction === "schedule-now" ? <LoaderCircle className="animate-spin" /> : <ChevronRight />} Schedule now</Button></div> : <Button onClick={confirmAllDurations} disabled={!canConfirmDurations}>
                 {busyAction === "confirm-durations" ? <LoaderCircle className="animate-spin" /> : <Check />} Confirm all duration estimates
               </Button>}
@@ -493,7 +487,7 @@ export function TaskEngineeringPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card><CardContent className="space-y-5 py-8"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-confirmed-bg text-status-confirmed-fg"><Check className="h-6 w-6" /></div><div className="text-center"><h2 className="text-lg font-semibold text-foreground">Tasks and durations are approved</h2><p className="mt-1 text-sm text-muted-foreground">Your approvals are saved. Review either approved list or schedule using the current Sprint Planner settings.</p></div><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => setStep("tasks")}>Review approved tasks</Button><Button variant="outline" onClick={() => setStep("durations")}>Review approved durations</Button><Button onClick={scheduleNow} disabled={Boolean(busyAction)}>{busyAction === "schedule-now" ? <LoaderCircle className="animate-spin" /> : <ChevronRight />} Schedule now</Button></div></CardContent></Card>
+        <Card><CardContent className="space-y-5 py-8"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-status-confirmed-bg text-status-confirmed-fg"><Check className="h-6 w-6" /></div><div className="text-center"><h2 className="text-lg font-semibold text-foreground">Tasks and durations are approved</h2></div><div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => setStep("tasks")}>Review approved tasks</Button><Button variant="outline" onClick={() => setStep("durations")}>Review approved durations</Button><Button onClick={scheduleNow} disabled={Boolean(busyAction)}>{busyAction === "schedule-now" ? <LoaderCircle className="animate-spin" /> : <ChevronRight />} Schedule now</Button></div></CardContent></Card>
       )}
     </div>
   );
