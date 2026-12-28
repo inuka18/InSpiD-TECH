@@ -527,30 +527,58 @@ async function applyPlan(projectId, actor) {
     getSettings(projectId),
   ]);
 
-  const version = await ScheduleVersion.create({
-    projectId,
-    label: 'Before sprint replan',
-    createdBy: actor.id,
-    settings,
-    tasks,
-    taskCount: tasks.length,
-  });
+  const isInitialSchedule = tasks.every((task) => task.plannedSprintNumber == null);
+  let version = null;
+  if (!isInitialSchedule) {
+    version = await ScheduleVersion.create({
+      projectId,
+      label: 'Before sprint replan',
+      createdBy: actor.id,
+      settings,
+      tasks,
+      taskCount: tasks.length,
+    });
+  }
 
-  const writes = plan.updates.map(({ task, start, end, sprintNumber }) => ({
-    updateOne: {
-      filter: {
-        projectId,
-        taskId: task.taskId,
-        status: { $ne: 'done' },
+  const writes = plan.updates.map(({ task, start, end, sprintNumber }) => {
+    const captureGeneratedBaseline = task.taskId.startsWith('ITE-') && !task.baselineCapturedAt;
+    return {
+      updateOne: {
+        filter: {
+          projectId,
+          taskId: task.taskId,
+          status: { $ne: 'done' },
+        },
+        update: {
+          $set: {
+            start,
+            end,
+            plannedSprintNumber: sprintNumber,
+            ...(captureGeneratedBaseline ? {
+              baselineStart: start,
+              baselineEnd: end,
+              baselineCapturedAt: new Date(),
+            } : {}),
+          },
+        },
       },
-      update: {
-        $set: { start, end, plannedSprintNumber: sprintNumber },
-      },
-    },
-  }));
+    };
+  });
 
   if (writes.length) {
     await ScheduleTask.bulkWrite(writes);
+  }
+
+  if (isInitialSchedule) {
+    const scheduledTasks = await getTasks(projectId);
+    version = await ScheduleVersion.create({
+      projectId,
+      label: 'Original schedule',
+      createdBy: actor.id,
+      settings,
+      tasks: scheduledTasks,
+      taskCount: scheduledTasks.length,
+    });
   }
 
   return {

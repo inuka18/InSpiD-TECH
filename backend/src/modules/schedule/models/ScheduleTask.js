@@ -24,8 +24,9 @@ const scheduleTaskSchema = new mongoose.Schema({
   requiredAssigneeCount: { type: Number, min: 1, max: 50, default: 1 },
   start: { type: Date, required: true },
   end: { type: Date, required: true },
-  baselineStart: { type: Date, required: true, immutable: true },
-  baselineEnd: { type: Date, required: true, immutable: true },
+  baselineStart: { type: Date, required: true },
+  baselineEnd: { type: Date, required: true },
+  baselineCapturedAt: { type: Date, default: null },
   dependencies: { type: [String], default: [] },
   dependencyLinks: [{
     predecessorTaskId: { type: String, required: true },

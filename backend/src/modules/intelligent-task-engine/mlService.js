@@ -7,12 +7,19 @@ function safePart(value) {
   return String(value).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36) || 'task';
 }
 
+function normalizeDeveloperRole(value) {
+  const role = String(value ?? '').trim();
+  return /\b(software|front[ -]?end|back[ -]?end|full[ -]?stack) developer\b/i.test(role)
+    ? 'Software Developer'
+    : role;
+}
+
 function recommendedRole(item) {
   const configured = Array.isArray(item.required_roles)
-    ? item.required_roles.map((role) => (typeof role === 'string' ? role : role?.name)).filter(Boolean)
+    ? [...new Set(item.required_roles.map((role) => normalizeDeveloperRole(typeof role === 'string' ? role : role?.name)).filter(Boolean))]
     : [];
   if (configured.length) return configured.join(', ');
-  if (String(item.role ?? '').trim()) return String(item.role).trim();
+  if (String(item.role ?? '').trim()) return normalizeDeveloperRole(item.role);
 
   const text = `${item.subtask_name ?? ''} ${item.task_name ?? ''} ${item.name ?? ''} ${item.description ?? ''}`.toLowerCase();
   if (/\b(test|testing|verify|verification|validate|validation|quality assurance|qa)\b/.test(text)) return 'QA Engineer';

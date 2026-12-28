@@ -53,12 +53,23 @@ services:
       retries: 12
       start_period: 40s
 
+  intelligent-task-engine:
+    build: ./intelligent-task-engine
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
   backend:
     build: ./backend
     env_file: .env
     environment:
       SCENARIO_DIR: /data/scenario
-      INTELLIGENT_TASK_ENGINE_URL: ${INTELLIGENT_TASK_ENGINE_URL:-http://host.docker.internal:8001}
+      INTELLIGENT_TASK_ENGINE_URL: http://intelligent-task-engine:8001
     ports:
       - "5000:5000"
     volumes:
@@ -69,6 +80,8 @@ services:
       hardhat:
         condition: service_healthy
       ai-service:
+        condition: service_healthy
+      intelligent-task-engine:
         condition: service_healthy
       mongo:
         condition: service_healthy
