@@ -29,6 +29,11 @@ import {
 import { Label } from "../../../components/ui/label";
 
 const ROLE_ALIASES = { "Mobile Developer": "Frontend Developer", "Product Manager": "Project Manager" };
+const DEVELOPER_ROLES = new Set(["Software Developer", "Frontend Developer", "Backend Developer", "Full Stack Developer"]);
+const normalizedRole = (role) => {
+  const aliased = ROLE_ALIASES[role] ?? role;
+  return DEVELOPER_ROLES.has(aliased) ? "Software Developer" : aliased;
+};
 const STATUS_DOT = {
   "not-started": "bg-slate-400",
   "in-progress": "bg-blue-500",
@@ -284,10 +289,10 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       .find((person) => person?.jobTitle)?.jobTitle;
 
     const requiredRole = task.role || assignedRole;
-    const matchingRole = ROLE_ALIASES[requiredRole] ?? requiredRole;
+    const matchingRole = normalizedRole(requiredRole);
 
     return matchingRole
-      ? team.filter((person) => person.jobTitle === matchingRole)
+      ? team.filter((person) => normalizedRole(person.jobTitle) === matchingRole)
       : team;
   };
   const updateTask = async (task, update, label) => {
@@ -651,7 +656,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         const capacity = Math.max(1, (workCalendar.sprintDays ?? 10) * (workCalendar.hoursPerDay ?? 8) * 60);
         const projected = workload + Math.ceil(getTaskEffortMinutes(task, workCalendar) / Math.max(1, allRoleCandidates.length));
         const capacityPenalty = Math.max(0, projected - capacity) / capacity;
-        return { person, score: (roleMatched && person.jobTitle === (ROLE_ALIASES[requiredRole] ?? requiredRole) ? 100 : 0) + skillScore * 12 - (projected / capacity) * 20 - capacityPenalty * 100 };
+        return { person, score: (roleMatched && normalizedRole(person.jobTitle) === normalizedRole(requiredRole) ? 100 : 0) + skillScore * 12 - (projected / capacity) * 20 - capacityPenalty * 100 };
       }).sort((a, b) => b.score - a.score || (plannedMinutes.get(a.person.id) ?? 0) - (plannedMinutes.get(b.person.id) ?? 0)).map(({ person }) => person);
 
       if (!candidates.length) continue;

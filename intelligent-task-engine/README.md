@@ -14,6 +14,8 @@ python -m spacy download en_core_web_sm
 uvicorn api.main:app --host 127.0.0.1 --port 8001
 ```
 
+The normal `docker compose up --build` stack also builds and starts this API, waits for its health check, and connects the backend to it over the Compose network.
+
 The service exposes `/health`, `/ml/requirements/generate-tasks`, and `/ml/requirements/estimate-durations`. The `/ml` routes are inference-only. The legacy file-backed API and PM review scripts remain available for standalone development under `legacy/`.
 
 ## Independent retraining
