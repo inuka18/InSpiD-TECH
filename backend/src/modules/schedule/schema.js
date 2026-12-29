@@ -68,6 +68,7 @@ const settingsBody = z.object({
   sprintDays: z.number().int().min(1).max(60),
   projectStart: isoDate.optional(),
   firstSprintNumber: z.number().int().min(1).optional(),
+  completedSprints: z.array(z.object({ number: z.number().int().min(1), start: isoDate, end: isoDate, workingDays: z.number().int().min(1).max(60) })).max(500).optional(),
   specialHolidays: z.array(z.object({ date: isoDate, name: z.string().trim().min(1).max(80) })).max(100).optional(),
 });
 

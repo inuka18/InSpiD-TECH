@@ -21,7 +21,7 @@ import { useScheduleHistory } from "./context/ScheduleHistoryContext";
 import { useGaps } from "../../hooks/useGaps";
 import { usePropagationRuns } from "../../hooks/usePropagationRuns";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
-import { addWorkingDays, endOfWorkingDays } from "./context/WorkCalendarContext";
+import { getSprintWindow } from "./lib/projectSprints";
 import { updateScheduleTask } from "../../services/schedulePhasesService";
 import {
   flattenTasks,
@@ -194,15 +194,20 @@ export function ScheduleOverviewPage() {
   const sprint = hasConfiguredSprint
     ? configuredSprint
     : { name: `Sprint ${sprintNumber}`, number: sprintNumber };
-  const sprintDays = Number(workCalendar.sprintDays ?? 10);
-  const sprintStart = hasConfiguredSprint
-    ? configuredSprintStart
-    : addWorkingDays(sprintAnchor, Math.max(0, (sprintNumber - Number(workCalendar.firstSprintNumber ?? 1)) * sprintDays), workCalendar.workdays);
-  const sprintEnd = hasConfiguredSprint && configuredSprint.endDate
-    ? endOfDay(new Date(configuredSprint.endDate))
-    : endOfWorkingDays(sprintStart, sprintDays, workCalendar.workdays);
+  const sprintWindow = getSprintWindow(
+    sprintNumber,
+    sprintAnchor,
+    hasConfiguredSprint ? sprintNumber : Number(workCalendar.firstSprintNumber ?? 1),
+    workCalendar
+  );
+  const sprintStart = sprintWindow.frozen ? sprintWindow.start : hasConfiguredSprint ? configuredSprintStart : sprintWindow.start;
+  const sprintEnd = sprintWindow.frozen
+    ? sprintWindow.end
+    : hasConfiguredSprint && configuredSprint.endDate
+      ? endOfDay(new Date(configuredSprint.endDate))
+      : sprintWindow.end;
   const projectEndDate = tasks.map((task) => new Date(task.end).getTime()).filter(Number.isFinite).reduce((latest, time) => Math.max(latest, time), 0);
-  const plannedSprintEnd = projectEndDate && sprintEnd.getTime() > projectEndDate ? new Date(projectEndDate) : sprintEnd;
+  const plannedSprintEnd = !sprintWindow.frozen && projectEndDate && sprintEnd.getTime() > projectEndDate ? new Date(projectEndDate) : sprintEnd;
   const sprintPool  = sprint
     ? tasks.filter((task) => {
       const assignedSprint = Number.isInteger(task.plannedSprintNumber)

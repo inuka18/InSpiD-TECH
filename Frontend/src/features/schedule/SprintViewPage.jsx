@@ -15,8 +15,9 @@ import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";
 import { useRole, ROLES } from "../../context/RoleContext";
-import { addWorkingDays, endOfWorkingDays, useWorkCalendar } from "./context/WorkCalendarContext";
+import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { getProjectDateRange } from "./lib/projectDateRange";
+import { getSprintWindow } from "./lib/projectSprints";
 import {
   flattenTasks,
   isAtRisk,
@@ -56,11 +57,12 @@ export function SprintViewPage() {
       ? new Date(settings.projectStart)
       : earliestTaskStart && !Number.isNaN(earliestTaskStart.getTime()) ? earliestTaskStart : TODAY;
   const baseSprintNumber = hasConfiguredSprint ? sprint.number : firstSprintNumber;
-  const sprintLengthDays = Number(settings.sprintDays ?? 10);
   const { end: projectEnd } = getProjectDateRange(tasks, activeProject, settings);
-  const sprintStart = addWorkingDays(sprintAnchor, sprintOffset * sprintLengthDays, settings.workdays);
-  const plannedSprintEnd = endOfWorkingDays(sprintStart, sprintLengthDays, settings.workdays);
-  const sprintEnd = projectEnd && plannedSprintEnd > projectEnd ? projectEnd : plannedSprintEnd;
+  const sprintWindow = getSprintWindow(baseSprintNumber + sprintOffset, sprintAnchor, baseSprintNumber, settings);
+  const sprintStart = sprintWindow.start;
+  const plannedSprintEnd = sprintWindow.end;
+  const sprintLengthDays = sprintWindow.workingDays;
+  const sprintEnd = !sprintWindow.frozen && projectEnd && plannedSprintEnd > projectEnd ? projectEnd : plannedSprintEnd;
   const sprintNumber = baseSprintNumber + sprintOffset;
   const sprintLabel = sprintOffset === 0 && hasConfiguredSprint ? sprint.name : `Sprint ${sprintNumber}`;
 

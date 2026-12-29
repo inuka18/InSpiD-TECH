@@ -5,22 +5,18 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock3,
-  Edit3,
   ExternalLink,
-  FileText,
   LoaderCircle,
   RefreshCw,
-  Save,
   Sparkles,
   UsersRound,
+  X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
-import { Textarea } from "../../components/ui/textarea";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useRequirements } from "../../hooks/useRequirements";
 import {
@@ -30,7 +26,6 @@ import {
   generateRequirementTasks,
   reviewScheduleTask,
   reviewScheduleTaskDuration,
-  updateScheduleTask,
 } from "../../services/taskEngineeringService";
 
 const STATUS_VARIANT = { approved: "success", rejected: "danger", stale: "warning", pending: "outline" };
@@ -65,50 +60,28 @@ function Notice({ children, error = false }) {
   );
 }
 
-function taskDraft(task) {
-  return {
-    name: task.name ?? "",
-    description: task.description ?? "",
-    role: task.role?.trim() || displayedResourceRole(task).replace(" (suggested)", ""),
-    dependencies: (task.dependencies ?? []).join(", "),
-    dependencyTypes: Object.fromEntries((task.dependencies ?? []).map((id) => [id, task.dependencyLinks?.find((link) => link.predecessorTaskId === id)?.type ?? "FS"])),
-  };
-}
-
-function TaskReviewCard({ task, editing, draft, busy, onEdit, onDraft, onSave, onCancel }) {
+function TaskReviewCard({ task, busy, onReview }) {
   const resourceRole = displayedResourceRole(task);
   return (
     <article className="rounded-xl border border-sky-200 border-l-4 border-l-sky-500 bg-sky-50/50 p-4 dark:border-sky-900 dark:border-l-sky-400 dark:bg-sky-950/20">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2"><Badge className="border-sky-300 bg-sky-100 text-sky-900 dark:border-sky-800 dark:bg-sky-900/60 dark:text-sky-100">{task.phaseId ? "Subtask" : "Task"}</Badge><span className="font-mono text-[11px] text-muted-foreground">{task.taskId}</span><StatusBadge status={task.approvalStatus} /></div>
-          {editing ? <Input className="mt-2 font-semibold" aria-label="Task name" value={draft.name} onChange={(event) => onDraft({ name: event.target.value })} /> : <h3 className="mt-2 text-sm font-semibold text-foreground">{task.name}</h3>}
+          <h3 className="mt-2 text-sm font-semibold text-foreground">{task.name}</h3>
         </div>
-        {!editing && <Button size="sm" variant="outline" onClick={onEdit} disabled={busy}><Edit3 /> Edit</Button>}
+        {!['approved', 'rejected'].includes(task.approvalStatus) && <div className="flex shrink-0 items-center gap-1">
+          <Button size="icon" variant="ghost" aria-label={`Approve ${task.taskId}`} title="Approve task" onClick={() => onReview(task, "approved")} disabled={busy} className="text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"><Check /></Button>
+          <Button size="icon" variant="ghost" aria-label={`Reject ${task.taskId}`} title="Reject task" onClick={() => onReview(task, "rejected")} disabled={busy} className="text-red-700 hover:bg-red-100 hover:text-red-800"><X /></Button>
+        </div>}
       </div>
-      {editing ? (
-        <div className="mt-3 space-y-3">
-          <label className="block text-xs font-medium text-muted-foreground">Description<Textarea className="mt-1.5" value={draft.description} onChange={(event) => onDraft({ description: event.target.value })} /></label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-xs font-medium text-emerald-800 dark:text-emerald-300">Resource role<Input className="mt-1.5" value={draft.role} onChange={(event) => onDraft({ role: event.target.value })} placeholder="e.g. Backend Developer" /></label>
-            <label className="block text-xs font-medium text-amber-800 dark:text-amber-300">Depends on task IDs<Input className="mt-1.5 font-mono text-xs" value={draft.dependencies} onChange={(event) => onDraft({ dependencies: event.target.value })} placeholder="Task ID" /></label>
-          </div>
-          {draft.dependencies.split(",").map((id) => id.trim()).filter(Boolean).map((id) => <label key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"><span className="font-mono">Dependency: {id}</span><select aria-label={`Dependency type for ${id}`} className="h-8 rounded-md border border-amber-300 bg-background px-2 text-xs" value={draft.dependencyTypes?.[id] ?? "FS"} onChange={(event) => onDraft({ dependencyTypes: { ...draft.dependencyTypes, [id]: event.target.value } })}><option value="FS">Finish-to-Start (FS)</option><option value="SS">Start-to-Start (SS)</option><option value="FF">Finish-to-Finish (FF)</option><option value="SF">Start-to-Finish (SF)</option></select></label>)}
-          <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button><Button size="sm" onClick={onSave} disabled={busy || !draft.name.trim()}>{busy ? <LoaderCircle className="animate-spin" /> : <Save />} Save changes</Button></div>
-        </div>
-      ) : (
-        <>
-          {task.description && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{task.description}</p>}
-          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${resourceRole ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"}`}><UsersRound className="h-3.5 w-3.5" />{resourceRole || "Resource role not set"}</span>
-            {(task.dependencies ?? []).length > 0 ? (task.dependencies ?? []).map((dependency) => <span key={dependency} className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{task.dependencyLinks?.find((link) => link.predecessorTaskId === dependency)?.type ?? "FS"} · {dependency}</span>) : <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">No dependencies</span>}
-          </div>
-        </>
-      )}
+      {task.description && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{task.description}</p>}
+      <div className="mt-3 flex flex-wrap gap-2 text-xs">
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${resourceRole ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"}`}><UsersRound className="h-3.5 w-3.5" />{resourceRole || "Resource role not set"}</span>
+        {(task.dependencies ?? []).length > 0 ? (task.dependencies ?? []).map((dependency) => <span key={dependency} className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{task.dependencyLinks?.find((link) => link.predecessorTaskId === dependency)?.type ?? "FS"} · {dependency}</span>) : <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">No dependencies</span>}
+      </div>
     </article>
   );
 }
-
 function DurationReviewCard({ task, hours, onHours }) {
   const mlMinutes = Number(task.mlEstimateMinutes ?? 0);
   const approvedMinutes = task.approvedEstimateMinutes;
@@ -119,7 +92,7 @@ function DurationReviewCard({ task, hours, onHours }) {
         <div className="flex flex-wrap items-center gap-2"><Badge className="border-indigo-300 bg-indigo-100 text-indigo-900 dark:border-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-100">Duration</Badge><Badge className="border-sky-300 bg-sky-100 text-sky-900 dark:border-sky-800 dark:bg-sky-900/60 dark:text-sky-100">{task.phaseId ? "Subtask" : "Task"}</Badge><span className="font-mono text-[11px] text-muted-foreground">{task.taskId}</span><StatusBadge status={task.durationApprovalStatus} /></div>
         <h3 className="mt-2 text-sm font-semibold text-foreground">{task.name}</h3>
         {task.phaseName && <p className="mt-1 inline-flex rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-xs font-medium text-violet-900 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-200">Parent task: {task.phaseName}</p>}
-        <div className="mt-2 flex flex-wrap gap-1.5"><Badge className={`${resourceRole ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"}`}><UsersRound className="mr-1 h-3 w-3" />{resourceRole || "Resource role not set"}</Badge>{(task.dependencies ?? []).map((dependency) => <Badge key={dependency} className="border-amber-200 bg-amber-50 font-mono text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{task.dependencyLinks?.find((link) => link.predecessorTaskId === dependency)?.type ?? "FS"} · {dependency}</Badge>)}</div>
+        <div className="mt-2 flex flex-wrap gap-1.5"><Badge className={`${resourceRole ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"}`}><UsersRound className="mr-1 h-3 w-3" />{resourceRole || "Resource role not set"}</Badge>{(task.dependencies ?? []).map((dependency) => <Badge key={dependency} className="border-amber-200 bg-amber-50 font-mono text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">{task.dependencyLinks?.find((link) => link.predecessorTaskId === dependency)?.type ?? "FS"} Â· {dependency}</Badge>)}</div>
       </div>
       <div className="rounded-lg border border-indigo-200 bg-white/80 px-3 py-2 dark:border-indigo-900 dark:bg-background/70 sm:text-right">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">ML estimate</p>
@@ -133,7 +106,7 @@ function DurationReviewCard({ task, hours, onHours }) {
   );
 }
 
-function RequirementTaskGroup({ requirement, tasks, editingTaskId, draft, busyAction, onEdit, onDraft, onSave, onCancel }) {
+function RequirementTaskGroup({ requirement, tasks, busyAction, onReview }) {
   const phases = new Map();
   tasks.forEach((task) => {
     const key = task.phaseId || task.phaseName || "standalone";
@@ -153,9 +126,7 @@ function RequirementTaskGroup({ requirement, tasks, editingTaskId, draft, busyAc
         <div key={`${requirement.id}:${key}`} className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 dark:border-violet-900 dark:bg-violet-950/30"><Badge className="border-violet-300 bg-violet-100 text-violet-900 dark:border-violet-800 dark:bg-violet-900/60 dark:text-violet-100">{group.isPhase ? "Parent task" : "Task group"}</Badge><span className="text-xs font-semibold text-violet-950 dark:text-violet-100">{group.name}</span>{group.isPhase && <span className="text-[11px] text-violet-800 dark:text-violet-300">{group.tasks.length} subtask{group.tasks.length === 1 ? "" : "s"}</span>}</div>
           {group.tasks.map((task) => {
-            const editing = editingTaskId === task.taskId;
-            const busy = busyAction === `edit:${task.taskId}`;
-            return <TaskReviewCard key={task.taskId} task={task} editing={editing} draft={editing ? draft : null} busy={busy} onEdit={() => onEdit(task)} onDraft={onDraft} onSave={() => onSave(task)} onCancel={onCancel} />;
+            return <TaskReviewCard key={task.taskId} task={task} busy={Boolean(busyAction)} onReview={onReview} />;
           })}
         </div>
       ))}
@@ -220,8 +191,6 @@ export function TaskEngineeringPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyAction, setBusyAction] = useState("");
-  const [editingTaskId, setEditingTaskId] = useState(null);
-  const [draft, setDraft] = useState(null);
   const [durationHours, setDurationHours] = useState({});
   const [taskPage, setTaskPage] = useState(1);
   const [durationPage, setDurationPage] = useState(1);
@@ -262,11 +231,12 @@ export function TaskEngineeringPage() {
         const projectRequirementTasks = allTasks.filter((task) => requirementIds.has(task.requirementId));
         setTasks(projectRequirementTasks);
         const hasTasks = projectRequirementTasks.length > 0;
-        const allTasksApproved = hasTasks && projectRequirementTasks.every((task) => task.approvalStatus === "approved");
-        const allDurationsEstimated = hasTasks && projectRequirementTasks.every((task) => Number(task.mlEstimateMinutes) > 0);
-        const allDurationsApproved = allDurationsEstimated && projectRequirementTasks.every((task) => task.durationApprovalStatus === "approved");
+        const acceptedTasks = projectRequirementTasks.filter((task) => task.approvalStatus === "approved");
+        const allTasksReviewed = hasTasks && projectRequirementTasks.every((task) => ["approved", "rejected"].includes(task.approvalStatus));
+        const allDurationsEstimated = acceptedTasks.length > 0 && acceptedTasks.every((task) => Number(task.mlEstimateMinutes) > 0);
+        const allDurationsApproved = allDurationsEstimated && acceptedTasks.every((task) => task.durationApprovalStatus === "approved");
         if (allDurationsApproved) setStep("complete");
-        else if (allTasksApproved) setStep("durations");
+        else if (allTasksReviewed && acceptedTasks.length > 0) setStep("durations");
         setDurationHours((previous) => {
           const next = { ...previous };
           projectRequirementTasks.forEach((task) => {
@@ -283,17 +253,20 @@ export function TaskEngineeringPage() {
 
   const groups = useMemo(() => groupRequirements(requirements, tasks), [requirements, tasks]);
   const taskList = useMemo(() => paginateRequirementGroups(groups, taskPage, false), [groups, taskPage]);
-  const durationList = useMemo(() => paginateRequirementGroups(groups, durationPage, false), [groups, durationPage]);
+  const approvedTasks = tasks.filter((task) => task.approvalStatus === "approved");
+  const durationGroups = useMemo(() => groupRequirements(requirements, approvedTasks), [requirements, approvedTasks]);
+  const durationList = useMemo(() => paginateRequirementGroups(durationGroups, durationPage, false), [durationGroups, durationPage]);
   const taskCount = tasks.length;
   const approvedTaskCount = tasks.filter((task) => task.approvalStatus === "approved").length;
-  const allTasksApproved = taskCount > 0 && approvedTaskCount === taskCount;
-  const estimatedCount = tasks.filter((task) => Number(task.mlEstimateMinutes) > 0).length;
-  const approvedDurationCount = tasks.filter((task) => task.durationApprovalStatus === "approved").length;
-  const allDurationsEstimated = taskCount > 0 && estimatedCount === taskCount;
-  const allDurationsApproved = allDurationsEstimated && approvedDurationCount === taskCount;
+  const pendingTaskCount = tasks.filter((task) => !["approved", "rejected"].includes(task.approvalStatus)).length;
+  const allTasksReviewed = taskCount > 0 && pendingTaskCount === 0;
+  const estimatedCount = approvedTasks.filter((task) => Number(task.mlEstimateMinutes) > 0).length;
+  const approvedDurationCount = approvedTasks.filter((task) => task.durationApprovalStatus === "approved").length;
+  const allDurationsEstimated = approvedTasks.length > 0 && estimatedCount === approvedTasks.length;
+  const allDurationsApproved = allDurationsEstimated && approvedDurationCount === approvedTasks.length;
   const missingBreakdownCount = groups.filter(({ tasks: requirementTasks }) => requirementTasks.length === 0).length;
-  const canConfirmTasks = taskCount > 0 && !editingTaskId && !Boolean(busyAction);
-  const canConfirmDurations = allDurationsEstimated && tasks.every((task) => Number(durationHours[task.taskId]) > 0) && !Boolean(busyAction);
+  const canConfirmTasks = pendingTaskCount > 0 && !busyAction;
+  const canConfirmDurations = allDurationsEstimated && approvedTasks.every((task) => Number(durationHours[task.taskId]) > 0) && !busyAction;
 
   const withBusy = async (action, operation) => {
     setBusyAction(action);
@@ -333,29 +306,18 @@ export function TaskEngineeringPage() {
     if (failed.length) setError(`Could not generate breakdowns for ${failed.length} requirement${failed.length === 1 ? "" : "s"}: ${failed.join("; ")}`);
   });
 
-  const saveTask = (task) => withBusy(`edit:${task.taskId}`, async () => {
-    const dependencies = draft.dependencies.split(",").map((id) => id.trim()).filter(Boolean);
-    const updated = await updateScheduleTask(activeProjectId, task.taskId, {
-      name: draft.name.trim(),
-      description: draft.description.trim(),
-      role: draft.role.trim(),
-      dependencies,
-      dependencyLinks: dependencies.map((predecessorTaskId) => ({ predecessorTaskId, type: draft.dependencyTypes?.[predecessorTaskId] ?? "FS" })),
-    });
-    setTasks((current) => current.map((item) => item.taskId === task.taskId ? updated : item));
-    setEditingTaskId(null);
-    setDraft(null);
-    setNotice("Task saved. Its approval must be reviewed again and will be included in the project-wide confirmation.");
+  const reviewTask = (task, decision) => withBusy(`review:${task.taskId}`, async () => {
+    await reviewScheduleTask(activeProjectId, task.taskId, decision);
+    setTasks((current) => current.map((item) => item.taskId === task.taskId ? { ...item, approvalStatus: decision } : item));
+    setNotice(`Task ${task.taskId} ${decision}.`);
   });
 
   const estimateMissingRequirements = async (currentTasks) => {
     const currentGroups = groupRequirements(requirements, currentTasks);
-    const pending = currentGroups.filter(({ tasks: requirementTasks }) =>
-      requirementTasks.length > 0
-      && requirementTasks.every((task) => task.approvalStatus === "approved")
-      && requirementTasks.some((task) => Number(task.mlEstimateMinutes) <= 0)
-      && requirementTasks.every((task) => Number(task.mlEstimateMinutes) <= 0)
-    );
+    const pending = currentGroups.filter(({ tasks: requirementTasks }) => {
+      const approved = requirementTasks.filter((task) => task.approvalStatus === "approved");
+      return approved.length > 0 && approved.some((task) => Number(task.mlEstimateMinutes) <= 0) && approved.every((task) => Number(task.mlEstimateMinutes) <= 0);
+    });
     const failed = [];
     let estimatedRequirements = 0;
     for (const { requirement } of pending) {
@@ -378,15 +340,31 @@ export function TaskEngineeringPage() {
     if (missingBreakdownCount > 0) {
       throw new Error(`Generate task breakdowns for the remaining ${missingBreakdownCount} requirement${missingBreakdownCount === 1 ? "" : "s"} before confirming the project.`);
     }
-    for (const task of tasks) {
-      if (task.approvalStatus !== "approved") await reviewScheduleTask(activeProjectId, task.taskId, "approved");
+    const pendingTasks = tasks.filter((task) => !["approved", "rejected"].includes(task.approvalStatus));
+    await Promise.all(pendingTasks.map((task) => reviewScheduleTask(activeProjectId, task.taskId, "approved")));
+    const refreshedTasks = await loadTasks();
+    const acceptedTasks = refreshedTasks.filter((task) => task.approvalStatus === "approved");
+    if (!acceptedTasks.length) {
+      setNotice("All tasks were rejected. No tasks are available for duration review or scheduling.");
+      return;
     }
-    const approvedTasks = await loadTasks();
     setStep("durations");
-    const { estimatedRequirements, failed } = await estimateMissingRequirements(approvedTasks);
+    const { estimatedRequirements, failed } = await estimateMissingRequirements(refreshedTasks);
     setNotice(estimatedRequirements > 0
-      ? `All ${approvedTasks.length} task breakdowns are confirmed. Duration estimates were generated for ${estimatedRequirements} requirement${estimatedRequirements === 1 ? "" : "s"}. Review the full estimate list below.`
-      : `All ${approvedTasks.length} task breakdowns are confirmed. Review the existing duration estimates below.`);
+      ? `All remaining ${acceptedTasks.length} task breakdowns are confirmed. Duration estimates were generated for ${estimatedRequirements} requirement${estimatedRequirements === 1 ? "" : "s"}. Review the estimate list below.`
+      : `All remaining ${acceptedTasks.length} task breakdowns are confirmed. Review the existing duration estimates below.`);
+    if (failed.length) setError(`Duration estimation failed for ${failed.length} requirement${failed.length === 1 ? "" : "s"}: ${failed.join("; ")}`);
+  });
+
+  const continueToDurations = () => withBusy("continue-durations", async () => {
+    const refreshedTasks = await loadTasks();
+    const acceptedTasks = refreshedTasks.filter((task) => task.approvalStatus === "approved");
+    if (!acceptedTasks.length) throw new Error("Approve at least one task before reviewing durations.");
+    setStep("durations");
+    const { estimatedRequirements, failed } = await estimateMissingRequirements(refreshedTasks);
+    setNotice(estimatedRequirements > 0
+      ? `Duration estimates were generated for ${estimatedRequirements} requirement${estimatedRequirements === 1 ? "" : "s"}. Review the estimate list below.`
+      : "Review the existing duration estimates below.");
     if (failed.length) setError(`Duration estimation failed for ${failed.length} requirement${failed.length === 1 ? "" : "s"}: ${failed.join("; ")}`);
   });
 
@@ -401,7 +379,7 @@ export function TaskEngineeringPage() {
 
   const confirmAllDurations = () => withBusy("confirm-durations", async () => {
     if (!allDurationsEstimated) throw new Error("Estimate durations for every task before confirming the project.");
-    for (const task of tasks) {
+    for (const task of approvedTasks) {
       const minutes = Math.round(Number(durationHours[task.taskId]) * 60);
       if (task.durationApprovalStatus !== "approved" || task.approvedEstimateMinutes !== minutes) {
         await reviewScheduleTaskDuration(activeProjectId, task.taskId, "approved", minutes);
@@ -409,7 +387,7 @@ export function TaskEngineeringPage() {
     }
     const refreshed = await loadTasks();
     setStep("complete");
-    setNotice(`All ${refreshed.length} person-hour estimates are confirmed and ready for schedule planning.`);
+    setNotice(`All ${refreshed.filter((task) => task.approvalStatus === "approved").length} approved person-hour estimates are confirmed and ready for schedule planning.`);
   });
 
   const scheduleNow = () => withBusy("schedule-now", async () => {
@@ -431,9 +409,9 @@ export function TaskEngineeringPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className={`rounded-xl border p-3 ${step === "tasks" ? "border-primary bg-primary/5" : "border-border bg-card"}`}><p className="text-xs font-semibold text-foreground">1 · All task breakdowns</p><p className="mt-1 text-[11px] text-muted-foreground">{approvedTaskCount}/{taskCount} tasks approved</p></div>
-        <div className={`rounded-xl border p-3 ${step === "durations" ? "border-primary bg-primary/5" : "border-border bg-card"}`}><p className="text-xs font-semibold text-foreground">2 · All duration estimates</p><p className="mt-1 text-[11px] text-muted-foreground">{approvedDurationCount}/{taskCount} estimates approved</p></div>
-        <div className={`rounded-xl border p-3 ${step === "complete" ? "border-status-confirmed-fg/30 bg-status-confirmed-bg" : "border-border bg-card"}`}><p className="text-xs font-semibold text-foreground">3 · Ready for schedule</p><p className="mt-1 text-[11px] text-muted-foreground">{allDurationsApproved ? "All estimates confirmed" : "Waiting for duration confirmation"}</p></div>
+        <div className={`rounded-xl border p-3 ${step === "tasks" ? "border-primary bg-primary/5" : "border-border bg-card"}`}><p className="text-xs font-semibold text-foreground">1 Â· All task breakdowns</p><p className="mt-1 text-[11px] text-muted-foreground">{approvedTaskCount}/{taskCount} tasks approved</p></div>
+        <div className={`rounded-xl border p-3 ${step === "durations" ? "border-primary bg-primary/5" : "border-border bg-card"}`}><p className="text-xs font-semibold text-foreground">2 Â· Approved task durations</p><p className="mt-1 text-[11px] text-muted-foreground">{approvedDurationCount}/{approvedTasks.length} estimates approved</p></div>
+        <div className={`rounded-xl border p-3 ${step === "complete" ? "border-status-confirmed-fg/30 bg-status-confirmed-bg" : "border-border bg-card"}`}><p className="text-xs font-semibold text-foreground">3 Â· Ready for schedule</p><p className="mt-1 text-[11px] text-muted-foreground">{allDurationsApproved ? "All estimates confirmed" : "Waiting for duration confirmation"}</p></div>
       </div>
 
       <Notice error>{requirementsError?.message || error}</Notice>
@@ -450,15 +428,15 @@ export function TaskEngineeringPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {taskList.total > PAGE_SIZE && <ListPagination label="tasks" page={taskList.page} total={taskList.total} onPageChange={setTaskPage} />}
-            {requirementsLoading || tasksLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" />Loading project requirements and tasks…</div>
+            {requirementsLoading || tasksLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="h-4 w-4 animate-spin" />Loading project requirements and tasksâ€¦</div>
               : requirements.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">This project has no requirements to review.</p>
-                : taskList.groups.map(({ requirement, tasks: requirementTasks }) => <RequirementTaskGroup key={requirement.id} requirement={requirement} tasks={requirementTasks} editingTaskId={editingTaskId} draft={draft} busyAction={busyAction} onEdit={(task) => { setEditingTaskId(task.taskId); setDraft(taskDraft(task)); }} onDraft={(changes) => setDraft((current) => ({ ...current, ...changes }))} onSave={(task) => saveTask(task)} onCancel={() => { setEditingTaskId(null); setDraft(null); }} />)}
+                : taskList.groups.map(({ requirement, tasks: requirementTasks }) => <RequirementTaskGroup key={requirement.id} requirement={requirement} tasks={requirementTasks} busyAction={busyAction} onReview={reviewTask} />)}
             {!requirementsLoading && !tasksLoading && taskList.total === 0 && requirements.length > 0 && <p className="py-8 text-center text-sm text-muted-foreground">No task rows.</p>}
 
             {taskList.total > PAGE_SIZE && <ListPagination label="tasks" page={taskList.page} total={taskList.total} onPageChange={setTaskPage} />}
             <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              {allTasksApproved ? <Button onClick={() => setStep("durations")} disabled={Boolean(busyAction)}>Review durations <ChevronRight /></Button> : <Button onClick={confirmAllTasks} disabled={!canConfirmTasks || requirementsLoading || missingBreakdownCount > 0}>
-                {busyAction === "confirm-tasks" ? <LoaderCircle className="animate-spin" /> : <Check />} Confirm all task breakdowns <ChevronRight />
+              {allTasksReviewed ? <Button onClick={continueToDurations} disabled={Boolean(busyAction) || approvedTaskCount === 0}>Review approved tasks <ChevronRight /></Button> : <Button onClick={confirmAllTasks} disabled={!canConfirmTasks || requirementsLoading || missingBreakdownCount > 0}>
+                {busyAction === "confirm-tasks" ? <LoaderCircle className="animate-spin" /> : <Check />} Approve all pending ({pendingTaskCount}) <ChevronRight />
               </Button>}
             </div>
           </CardContent>

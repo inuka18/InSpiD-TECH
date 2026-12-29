@@ -9,6 +9,7 @@ const scheduleSettingsSchema = new mongoose.Schema({
   sprintDays: { type: Number, min: 1, max: 60, default: 10 },
   projectStart: { type: Date, default: null },
   firstSprintNumber: { type: Number, min: 1, default: 1 },
+  completedSprints: { type: [{ number: { type: Number, min: 1, required: true }, start: { type: Date, required: true }, end: { type: Date, required: true }, workingDays: { type: Number, min: 1, max: 60, required: true } }], default: [] },
   specialHolidays: { type: [{ date: { type: Date, required: true }, name: { type: String, required: true, trim: true, maxlength: 80 } }], default: [] },
 }, { timestamps: true, collection: 'schedule_settings' });
 

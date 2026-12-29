@@ -226,7 +226,8 @@ function GanttBody({
           const resourceRecord = capacity?.find((c) => String(c.memberId) === String(task.assigneeId));
           const isEven          = idx % 2 === 0;
           const effortMinutes = task.durationMinutes ?? workingDaysBetween(task.start, task.end, workCalendar.workdays) * workCalendar.hoursPerDay * 60;
-          const dur             = Math.max(1, Math.ceil(effortMinutes / (workCalendar.hoursPerDay * 60)));
+          const assignedMemberCount = Math.max(1, assignees.length);
+          const dur             = Math.max(1, Math.ceil(effortMinutes / assignedMemberCount / (workCalendar.hoursPerDay * 60)));
           const isTaskLate      = new Date(task.end) > new Date(task.baselineEnd) && task.status !== "done";
           const isHovered       = hoveredRowId === task.id;
 

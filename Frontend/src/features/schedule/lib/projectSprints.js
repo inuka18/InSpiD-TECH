@@ -5,11 +5,35 @@ const explicitSprintOf = (task) => Number.isInteger(task.plannedSprintNumber)
   ? task.plannedSprintNumber
   : task.status === "done" && Number.isInteger(task.sprintNumber) && task.sprintNumber > 0 ? task.sprintNumber : null;
 
+export function getSprintWindow(number, anchor, firstSprintNumber, settings = {}) {
+  const workdays = settings.workdays?.length ? settings.workdays : [1, 2, 3, 4, 5];
+  const sprintDays = Math.max(1, Number(settings.sprintDays) || 10);
+  const startHour = Number(settings.startHour ?? 9);
+  const frozen = new Map((settings.completedSprints ?? []).map((sprint) => [Number(sprint.number), sprint]));
+  const fixed = frozen.get(Number(number));
+  if (fixed?.start && fixed?.end) return { start: new Date(fixed.start), end: new Date(fixed.end), workingDays: Number(fixed.workingDays) || sprintDays, frozen: true };
+
+  let start = addWorkingDays(new Date(anchor), 0, workdays);
+  start.setHours(startHour, 0, 0, 0);
+  for (let sprint = firstSprintNumber; sprint <= number; sprint += 1) {
+    const frozenSprint = frozen.get(sprint);
+    if (frozenSprint?.end) {
+      start = addWorkingDays(new Date(frozenSprint.end), 1, workdays);
+      start.setHours(startHour, 0, 0, 0);
+    } else if (sprint < number) {
+      start = addWorkingDays(start, sprintDays, workdays);
+      start.setHours(startHour, 0, 0, 0);
+    } else {
+      return { start, end: endOfWorkingDays(start, sprintDays, workdays), workingDays: sprintDays, frozen: false };
+    }
+  }
+  return { start, end: endOfWorkingDays(start, sprintDays, workdays), workingDays: sprintDays, frozen: false };
+}
+
 export function buildProjectSprints(tasks = [], activeSprint, settings = {}) {
   if (!tasks.length) return [];
 
   const workdays = settings.workdays?.length ? settings.workdays : [1, 2, 3, 4, 5];
-  const sprintDays = Math.max(1, Number(settings.sprintDays) || 10);
   const validDates = (values) => values.map((value) => new Date(value)).filter((date) => !Number.isNaN(date.getTime()));
   const activeStart = activeSprint?.startDate ? new Date(activeSprint.startDate) : null;
   const configuredStart = settings.projectStart ? new Date(settings.projectStart) : null;
@@ -42,9 +66,11 @@ export function buildProjectSprints(tasks = [], activeSprint, settings = {}) {
     const number = firstSprintNumber + offset;
     if (start > projectEnd && number > lastAssignedNumber) break;
 
-    const end = endOfWorkingDays(start, sprintDays, workdays);
-    const nextStart = addWorkingDays(start, sprintDays, workdays);
-    nextStart.setHours(Number(settings.startHour ?? 9), 0, 0, 0);
+    const window = getSprintWindow(number, projectStart, firstSprintNumber, settings);
+    const nextWindow = getSprintWindow(number + 1, projectStart, firstSprintNumber, settings);
+    const end = window.end;
+    start = window.start;
+    const nextStart = nextWindow.start;
     const sprintTasks = tasks.filter((task) => {
       const assignedSprint = explicitSprintOf(task);
       if (assignedSprint !== null) return assignedSprint === number;
@@ -58,7 +84,7 @@ export function buildProjectSprints(tasks = [], activeSprint, settings = {}) {
         id: `project-sprint-${number}`,
         number,
         label: isActive ? activeSprint.name : `Sprint ${number}`,
-        name: `${isActive ? activeSprint.name : `Sprint ${number}`} · ${sprintDays} working days`,
+        name: `${isActive ? activeSprint.name : `Sprint ${number}`} · ${window.workingDays} working days`,
         isActive,
         start,
         end,

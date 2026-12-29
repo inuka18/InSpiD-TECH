@@ -9,6 +9,7 @@ const DEFAULT_WORK_CALENDAR = {
   sprintDays: 10,
   firstSprintNumber: 1,
   projectStart: null,
+  completedSprints: [],
   specialHolidays: [],
 };
 
@@ -69,6 +70,7 @@ export function WorkCalendarProvider({ children, projectId }) {
       sprintDays: Number(next.sprintDays),
       ...(next.projectStart ? { projectStart: next.projectStart } : {}),
       firstSprintNumber: Number(next.firstSprintNumber ?? 1),
+      completedSprints: next.completedSprints ?? [],
       specialHolidays: next.specialHolidays ?? [],
     };
 
