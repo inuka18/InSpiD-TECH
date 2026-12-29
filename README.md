@@ -6,7 +6,7 @@ Final-year research project, four components sharing one backend.
 |---|---|
 | 1. Living Requirements Engine | Classifies messages, keeps requirement status live, network map, ledger |
 | 2. Gap Detection | `backend/src/modules/gap-detection` (owner adds their name in its README) |
-| 3. Adaptive Schedule Re-Optimization | `backend/src/modules/schedule` |
+| 3. Intelligent Task Engine and Adaptive Schedule Re-Optimization | `intelligent-task-engine/` generates requirement task breakdowns and estimates durations; `backend/src/modules/schedule` manages the schedule |
 | 4. Retrospective Intelligence | `backend/src/modules/retrospectives` |
 
 ## Folder map
@@ -15,6 +15,7 @@ Final-year research project, four components sharing one backend.
 Frontend/        React prototype (mock data in src/data, service layer in src/services)
 backend/         Node 20 + Express + Mongoose API  (/api/v1, docs at /api/docs)
 ai-service/      FastAPI: /classify (trained model), /embed, /similarity, /match (MiniLM); training in ai-service/training
+intelligent-task-engine/ FastAPI: requirement-to-task generation and approved-task duration estimation
 contracts/       Hardhat project (Solidity ledger comes later)
 data/            DATA_README.md describes it; data/scenario/*.csv feeds the seed; data/raw is git-ignored
 docker-compose.yml   neo4j, hardhat, ai-service, backend  (+ optional local mongo, profiles: localdb, test, train)
@@ -56,8 +57,8 @@ docker compose exec backend npm run seed        # load the four systems (safe to
 
 The backend starts after neo4j, hardhat and ai-service report healthy.
 
-Backend outside Docker (needs Node 20+): in `.env` switch the three Docker URLs to their localhost form
-(see the comments above them), start the others with `docker compose up neo4j hardhat ai-service`, then:
+Backend outside Docker (needs Node 20+ and Python dependencies installed): in `.env` switch the Docker URLs to their localhost form
+(see the comments above them), start the other services with `docker compose up neo4j hardhat ai-service intelligent-task-engine`, then:
 
 ```
 cd backend
@@ -66,10 +67,20 @@ npm run seed
 npm run dev
 ```
 
+The Intelligent Task Engine must be running whenever you generate task breakdowns or estimate durations. If task generation reports `Intelligent Task Engine service is unreachable`, check `http://localhost:8001/health`. When running only the Node backend locally, start the engine from the repository root with:
+
+```powershell
+cd intelligent-task-engine
+python -m uvicorn api.main:app --host 127.0.0.1 --port 8001
+```
+
+Or run the full application, including the engine and backend, in Docker with `docker compose up --build`.
+
 ## 4. Check it works
 
 - `http://localhost:5000/health` : `mongo.connected: true`
 - `http://localhost:8000/health` : ai-service
+- `http://localhost:8001/health` : Intelligent Task Engine
 - `http://localhost:5000/api/docs` : Swagger. `POST /auth/login`, then **Authorize** with the token
 - `http://localhost:7474` : Neo4j browser, `http://localhost:8545` : Hardhat node (JSON-RPC)
 

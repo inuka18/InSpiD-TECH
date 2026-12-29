@@ -161,8 +161,9 @@ async function generateTasks(projectId, reqId, options = {}) {
 
 async function estimateDurations(projectId, reqId, options = {}) {
   const requirement = { requirementId: reqId, title: options.title, description: options.description };
-  const tasks = await ScheduleTask.find({ projectId, requirementId: reqId }).sort({ taskId: 1 }).lean();
-  if (!tasks.length) throw new AppError(409, 'NO_GENERATED_TASKS', 'Generate and persist tasks before estimating durations');
+  const allTasks = await ScheduleTask.find({ projectId, requirementId: reqId }).sort({ taskId: 1 }).lean();
+  const tasks = allTasks.filter((task) => task.approvalStatus !== 'rejected');
+  if (!tasks.length) throw new AppError(409, 'NO_APPROVED_TASKS', 'There are no approved tasks to estimate for this requirement');
   if (tasks.some((task) => task.approvalStatus !== 'approved')) {
     throw new AppError(409, 'TASKS_NOT_APPROVED', 'A PM must approve every generated task before duration estimation');
   }

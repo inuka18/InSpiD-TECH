@@ -4,13 +4,13 @@ import { Button } from "../../../components/ui/button";
 import { useSchedulePhases } from "../../../hooks/useSchedulePhases";
 import { useWorkCalendar } from "../context/WorkCalendarContext";
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
-import { applyRequirementSprintPlan, calculateRequirementSprintPlan } from "../lib/requirementPlanner";
+import { applyRequirementSprintPlan, calculateRequirementSprintPlan, snapshotCompletedSprintWindows } from "../lib/requirementPlanner";
 import { formatShortDate } from "../lib/scheduleUtils";
 import { updateScheduleTask } from "../../../services/schedulePhasesService";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, onClose }) {
+export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, activeSprint, onClose }) {
   const { data: phases, loading: phasesLoading } = useSchedulePhases(projectId);
   const { settings, setSettings } = useWorkCalendar();
   const { pushHistory, refreshSchedule } = useScheduleHistory();
@@ -47,8 +47,9 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
       firstSprintNumber: Number(firstSprintNumber) || 1,
     };
     if (draftDays.length === 0 || !Number(draftHours) || Number(draftHours) < 1 || Number(draftHours) > 24 || !Number(sprintDays) || Number(sprintDays) < 1 || Number(sprintDays) > 60) return;
-    const settingsChanged = Number(draftHours) !== settings.hoursPerDay || draftDays.length !== settings.workdays.length || !draftDays.every((day) => settings.workdays.includes(day)) || Number(sprintDays) !== settings.sprintDays;
-    const { snapshots } = applyRequirementSprintPlan(phases, next, projectStart, firstSprintNumber);
+    next.completedSprints = snapshotCompletedSprintWindows(phases ?? [], settings, projectStart, firstSprintNumber, activeSprint);
+    const settingsChanged = Number(draftHours) !== settings.hoursPerDay || draftDays.length !== settings.workdays.length || !draftDays.every((day) => settings.workdays.includes(day)) || Number(sprintDays) !== settings.sprintDays || JSON.stringify(next.completedSprints) !== JSON.stringify(settings.completedSprints ?? []);
+    const { snapshots, updates } = applyRequirementSprintPlan(phases, next, projectStart, firstSprintNumber);
     const tasksChanged = snapshots.some(({ task, start, end, durationMinutes, plannedSprintNumber, remainingDurationMinutes }) =>
       task.start !== start || task.end !== end || task.durationMinutes !== durationMinutes || task.plannedSprintNumber !== plannedSprintNumber || task.remainingDurationMinutes !== remainingDurationMinutes
     );
@@ -63,7 +64,7 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
     if (!saved) return;
 
     try {
-      await Promise.all(requirementPlan.updates.map(({ task, start, end, plannedSprintNumber }) =>
+      await Promise.all(updates.map(({ task, start, end, plannedSprintNumber }) =>
         updateScheduleTask(projectId, task.id, { start, end, plannedSprintNumber })
       ));
       refreshSchedule();

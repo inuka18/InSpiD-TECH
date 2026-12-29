@@ -283,6 +283,19 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
   );
   const resetPage = () => setPage(0);
 
+  const datesForAssignedTeam = (task, assigneeIds, assigneeId = null) => {
+    const uniqueAssigneeIds = new Set((assigneeIds ?? []).filter(Boolean));
+    if (assigneeId) uniqueAssigneeIds.add(assigneeId);
+    const parallelPeople = Math.max(1, uniqueAssigneeIds.size);
+    const effortMinutes = getTaskRemainingEffortMinutes(task, workCalendar);
+    const scheduledMinutes = Math.ceil(effortMinutes / parallelPeople);
+    const start = normalizeWorkingStart(new Date(task.start), workCalendar);
+    return {
+      start: start.toISOString(),
+      end: addWorkingMinutes(start, scheduledMinutes, workCalendar).toISOString(),
+    };
+  };
+
   const relevantPeople = (task) => {
     const assignedRole = taskAssigneeIds(task)
       .map((id) => teamById.get(String(id)))
@@ -296,6 +309,9 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       : team;
   };
   const updateTask = async (task, update, label) => {
+    const effectiveUpdate = update.assigneeIds !== undefined
+      ? { ...update, ...datesForAssignedTeam(task, update.assigneeIds, update.assigneeId ?? null) }
+      : update;
     const previous = {
       name: task.name,
       requirementId: task.requirementId ?? null,
@@ -311,28 +327,28 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
     };
 
     const changes = {
-      ...(update.name !== undefined && { name: update.name }),
-      ...(update.requirementId !== undefined && { requirementId: update.requirementId }),
-      ...(update.dependencies !== undefined && { dependencies: update.dependencies }),
-      ...(update.assigneeIds !== undefined && {
-        assigneeIds: update.assigneeIds,
+      ...(effectiveUpdate.name !== undefined && { name: effectiveUpdate.name }),
+      ...(effectiveUpdate.requirementId !== undefined && { requirementId: effectiveUpdate.requirementId }),
+      ...(effectiveUpdate.dependencies !== undefined && { dependencies: effectiveUpdate.dependencies }),
+      ...(effectiveUpdate.assigneeIds !== undefined && {
+        assigneeIds: effectiveUpdate.assigneeIds,
       }),
-      ...(update.requiredAssigneeCount !== undefined && { requiredAssigneeCount: update.requiredAssigneeCount }),
-      ...(update.durationMinutes !== undefined && {
-        estimateMinutes: update.durationMinutes,
+      ...(effectiveUpdate.requiredAssigneeCount !== undefined && { requiredAssigneeCount: effectiveUpdate.requiredAssigneeCount }),
+      ...(effectiveUpdate.durationMinutes !== undefined && {
+        estimateMinutes: effectiveUpdate.durationMinutes,
       }),
-      ...(update.start !== undefined && { start: update.start }),
-      ...(update.end !== undefined && { end: update.end }),
-      ...(update.status !== undefined && { status: update.status }),
-      ...(update.progress !== undefined && { progress: update.progress }),
-      ...(update.plannedSprintNumber !== undefined && {
-        sprintNumber: update.plannedSprintNumber,
+      ...(effectiveUpdate.start !== undefined && { start: effectiveUpdate.start }),
+      ...(effectiveUpdate.end !== undefined && { end: effectiveUpdate.end }),
+      ...(effectiveUpdate.status !== undefined && { status: effectiveUpdate.status }),
+      ...(effectiveUpdate.progress !== undefined && { progress: effectiveUpdate.progress }),
+      ...(effectiveUpdate.plannedSprintNumber !== undefined && {
+        sprintNumber: effectiveUpdate.plannedSprintNumber,
       }),
     };
 
     await updateScheduleTask(projectId, task.id, changes);
 
-    Object.assign(task, update);
+    Object.assign(task, effectiveUpdate);
 
     pushHistory(label, async () => {
       await updateScheduleTask(projectId, task.id, {
@@ -681,6 +697,8 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       const previous = {
         assigneeId: task.assigneeId ?? null,
         assigneeIds: taskAssigneeIds(task),
+        start: task.start,
+        end: task.end,
       };
 
       if (
@@ -688,11 +706,10 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         previous.assigneeIds.every((id) => assigneeIds.includes(id))
       ) continue;
 
-      await updateScheduleTask(projectId, task.id, {
-        assigneeIds,
-      });
+      const dates = datesForAssignedTeam(task, assigneeIds, assigneeIds[0] ?? null);
+      await updateScheduleTask(projectId, task.id, { assigneeIds, ...dates });
 
-      changes.push({ task, previous, assigneeIds });
+      changes.push({ task, previous, assigneeIds, dates });
 
       const effortPerPerson = Math.ceil(effort / assigned.length);
 
@@ -706,9 +723,10 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
     if (!changes.length) return;
 
-    changes.forEach(({ task, assigneeIds }) => {
+    changes.forEach(({ task, assigneeIds, dates }) => {
       task.assigneeIds = assigneeIds;
       task.assigneeId = assigneeIds[0] ?? null;
+      Object.assign(task, dates);
     });
 
     pushHistory(
@@ -717,6 +735,8 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         for (const { task, previous } of changes) {
           await updateScheduleTask(projectId, task.id, {
             assigneeIds: previous.assigneeIds,
+            start: previous.start,
+            end: previous.end,
           });
         }
 
