@@ -2,11 +2,15 @@
 const router = require('express').Router({ mergeParams: true });
 const validate = require('../../middleware/validate');
 const { requireRole } = require('../../middleware/auth');
-const { projectParams, taskParams, versionParams, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody, approvalBody, durationApprovalBody } = require('./schema');
+const { projectParams, taskParams, milestoneParams, versionParams, createMilestoneBody, updateMilestoneBody, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody, approvalBody, durationApprovalBody } = require('./schema');
 const c = require('./controller');
 
 router.get('/', validate({ params: projectParams }), c.getSchedule);
 router.get('/tasks', validate({ params: projectParams }), c.listTasks);
+router.get('/milestones', validate({ params: projectParams }), c.listMilestones);
+router.post('/milestones', requireRole('PM'), validate({ params: projectParams, body: createMilestoneBody }), c.createMilestone);
+router.patch('/milestones/:milestoneId', requireRole('PM'), validate({ params: milestoneParams, body: updateMilestoneBody }), c.updateMilestone);
+router.delete('/milestones/:milestoneId', requireRole('PM'), validate({ params: milestoneParams }), c.deleteMilestone);
 router.post('/tasks/import', requireRole('PM'), validate({ params: projectParams, body: importTasksBody }), c.importTasks);
 router.post('/tasks', requireRole('PM'), validate({ params: projectParams, body: createTaskBody }), c.createTask);
 router.post('/tasks/:taskId/approval', requireRole('PM'), validate({ params: taskParams, body: approvalBody }), c.approveTask);

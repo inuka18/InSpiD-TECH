@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CalendarPlus, X } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { useSchedulePhases } from "../../../hooks/useSchedulePhases";
+import { useScheduleMilestones } from "../../../hooks/useScheduleMilestones";
 import { useResourceCapacity } from "../../../hooks/useResourceCapacity";
 import { getTeamMemberById } from "../../../data/mockTeam";
 import { flattenTasks, startOfMonth, addDays, isSameDay, TODAY, statusBarClass, statusLabel } from "../lib/scheduleUtils";
@@ -64,6 +65,7 @@ function mondayOf(date) {
 export function CalendarView({ projectId, project, onOpenDay }) {
   const { data: phases, loading } = useSchedulePhases(projectId);
   const { data: capacity } = useResourceCapacity(projectId);
+  const { milestones } = useScheduleMilestones(projectId);
   const navigate = useNavigate();
   const calendarToday = TODAY;
   const [monthAnchor, setMonthAnchor] = useState(() => new Date(TODAY));
@@ -71,6 +73,7 @@ export function CalendarView({ projectId, project, onOpenDay }) {
   const { settings, setSettings } = useWorkCalendar();
   const [holidayDate, setHolidayDate] = useState("");
   const [holidayName, setHolidayName] = useState("");
+  const [holidayFormOpen, setHolidayFormOpen] = useState(false);
   const { pushHistory, refreshSchedule, activeVersion } = useScheduleHistory();
   const { role } = useRole();
   const canReschedule = role === ROLES.PM && !activeVersion;
@@ -128,6 +131,8 @@ export function CalendarView({ projectId, project, onOpenDay }) {
         day <= new Date(end.getFullYear(), end.getMonth(), end.getDate())
       );
     });
+
+  const milestonesForDay = (day) => milestones.filter((milestone) => isSameDay(milestone.date, day));
 
   const shiftMonth = (delta) => {
     setMonthAnchor((d) => {
@@ -232,24 +237,31 @@ export function CalendarView({ projectId, project, onOpenDay }) {
           <Button variant="outline" size="sm" onClick={() => {
             setMonthAnchor(calendarToday);
             setSelectedDate(dateKey(calendarToday));
-          }}>
+          }} aria-pressed={selectedDate === dateKey(calendarToday)}>
             Today
           </Button>
         </div>
       </div>
 
-      {canReschedule && <form className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-card p-3" onSubmit={async (event) => {
+      {canReschedule && <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">Calendar settings</span>
+        <Button type="button" variant="outline" size="sm" className="border-border bg-card shadow-sm" onClick={() => setHolidayFormOpen((open) => !open)} aria-expanded={holidayFormOpen}>
+          <CalendarPlus className="h-3.5 w-3.5 text-fuchsia-700" /> Add special holiday
+        </Button>
+      </div>}
+      {canReschedule && holidayFormOpen && <form className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-sm" onSubmit={async (event) => {
         event.preventDefault();
         const name = holidayName.trim();
         if (!holidayDate || !name) return;
         const holidays = (settings.specialHolidays ?? []).filter((holiday) => dateKey(holiday.date) !== holidayDate);
         const saved = await setSettings({ ...settings, specialHolidays: [...holidays, { date: `${holidayDate}T00:00:00.000Z`, name }] });
-        if (saved) { setHolidayDate(""); setHolidayName(""); refreshSchedule(); }
+        if (saved) { setHolidayDate(""); setHolidayName(""); setHolidayFormOpen(false); refreshSchedule(); }
       }}>
-        <p className="mr-auto text-sm font-semibold">Special holidays</p>
-        <label className="grid gap-1 text-xs text-muted-foreground">Date<input required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>
-        <label className="grid gap-1 text-xs text-muted-foreground">Holiday name<input required maxLength={80} value={holidayName} onChange={(event) => setHolidayName(event.target.value)} placeholder="Holiday name" className="h-9 w-40 rounded-md border border-input bg-background px-2 text-sm text-foreground" /></label>
+        <span className="mr-1 text-xs font-semibold text-foreground">New special holiday</span>
+        <input aria-label="Special holiday name" required maxLength={80} value={holidayName} onChange={(event) => setHolidayName(event.target.value)} placeholder="Holiday name" className="h-8 w-40 rounded-md border border-input bg-background px-2 text-xs" />
+        <input aria-label="Special holiday date" required type="date" value={holidayDate} onChange={(event) => setHolidayDate(event.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs" />
         <Button type="submit" size="sm" disabled={!holidayDate || !holidayName.trim()}>Add holiday</Button>
+        <button type="button" onClick={() => setHolidayFormOpen(false)} aria-label="Close special holiday form" className="ml-auto rounded p-1 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
       </form>}
       {(settings.specialHolidays ?? []).length > 0 && <div className="flex flex-wrap gap-2" aria-label="Configured special holidays">
         {(settings.specialHolidays ?? []).map((holiday) => <div key={`${dateKey(holiday.date)}-${holiday.name}`} className="flex items-center gap-2 rounded-full bg-fuchsia-50 px-3 py-1 text-xs text-fuchsia-800">
@@ -284,9 +296,11 @@ export function CalendarView({ projectId, project, onOpenDay }) {
           const isWorkingDay = settings.workdays.includes(day.getDay()) && !specialHoliday;
           const inProject = (!projectStart || day >= projectStart) && (!projectEnd || day <= projectEnd);
           const dayTasks = inMonth && inProject && isWorkingDay ? tasksForDay(day) : [];
-          const milestoneCount = dayTasks.filter((task) => task.milestone).length;
+          const dayMilestones = inMonth ? milestonesForDay(day) : [];
+          const taskMilestones = dayTasks.filter((task) => task.milestone);
           const inSprint = sprint && day >= sprintStartDate && day <= sprintEndDate;
           const sprintStart = sprint && isSameDay(day, sprintStartDate);
+          const requirements = [...new Map(dayTasks.filter((task) => task.requirementId || task.requirementTitle).map((task) => [task.requirementId ?? task.requirementTitle, { id: task.requirementId, title: task.requirementTitle ?? task.requirementId }])).values()];
           const leaves = leaveByDate.get(dateKey(day)) ?? [];
 
           return (
@@ -313,11 +327,14 @@ export function CalendarView({ projectId, project, onOpenDay }) {
                 {day.getDate()}
               </span>
 
-              {inMonth && sprintStart && (
-                <span className="mt-1 block truncate rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={sprint.name}>
-                  {sprint.name}
+              {inMonth && inSprint && (
+                <span className="mt-1 block truncate rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 dark:bg-violet-900/40 dark:text-violet-200" title={sprint.name}>
+                  {sprintStart ? sprint.name : "Sprint active"}
                 </span>
               )}
+
+              {inMonth && requirements.slice(0, 2).map((requirement) => <span key={requirement.id ?? requirement.title} className="mt-1 block truncate rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" title={requirement.title}>{requirement.title}</span>)}
+              {inMonth && requirements.length > 2 && <span className="block truncate px-1 text-[9px] text-muted-foreground">+{requirements.length - 2} more requirements</span>}
 
               {inMonth && PUBLIC_HOLIDAYS.filter(([date]) => date === dateKey(day)).map(([date, name]) => (
                 <span key={date} className="mt-1 block truncate rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium text-rose-800" title={name}>
@@ -334,12 +351,8 @@ export function CalendarView({ projectId, project, onOpenDay }) {
                 </span>
               ))}
 
-              {milestoneCount > 0 && (
-                <span className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-amber-800" title={`${milestoneCount} milestone${milestoneCount === 1 ? "" : "s"}`}>
-                  <span className="h-2 w-2 rounded-full bg-amber-700" />
-                  {milestoneCount} milestone{milestoneCount === 1 ? "" : "s"}
-                </span>
-              )}
+              {dayMilestones.map((milestone) => <span key={milestone.milestoneId} className={cn("mt-1 block truncate rounded px-1.5 py-0.5 text-[10px] font-semibold", milestone.kind === "requirement" ? "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" : "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200")} title={`${milestone.kind === "requirement" ? "Requirement milestone" : "Milestone"}: ${milestone.name}`}>{milestone.kind === "requirement" ? "Requirement · " : "Milestone · "}{milestone.name}</span>)}
+              {taskMilestones.map((task) => <span key={`task-milestone-${task.id}`} className="mt-1 block truncate rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200" title={`Milestone: ${task.name}`}>Milestone · {task.name}</span>)}
               {inMonth && dayTasks.length > 0 && (
                 <div className="mt-1 space-y-1">
                   {dayTasks.slice(0, 3).map((task) => (

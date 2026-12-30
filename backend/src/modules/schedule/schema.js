@@ -3,6 +3,7 @@ const { z } = require('zod');
 
 const projectParams = z.object({ projectId: z.string().min(1).max(80) });
 const taskParams = projectParams.extend({ taskId: z.string().min(1).max(80) });
+const milestoneParams = projectParams.extend({ milestoneId: z.string().min(1).max(160) });
 const versionParams = projectParams.extend({ versionId: z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid version id') });
 const isoDate = z.string().datetime({ offset: true });
 const memberIds = z.array(z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid user id')).default([]);
@@ -86,5 +87,7 @@ const approvalBody = z.object({
 const durationApprovalBody = approvalBody.extend({
   approvedEstimateMinutes: z.number().int().min(1).max(1000000).optional(),
 });
+const createMilestoneBody = z.object({ name: z.string().trim().min(1).max(160), date: isoDate });
+const updateMilestoneBody = z.object({ date: isoDate });
 
-module.exports = { projectParams, taskParams, versionParams, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody, approvalBody, durationApprovalBody };
+module.exports = { projectParams, taskParams, milestoneParams, versionParams, createMilestoneBody, updateMilestoneBody, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody, approvalBody, durationApprovalBody };

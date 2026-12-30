@@ -36,6 +36,7 @@ const scheduleTaskSchema = new mongoose.Schema({
   plannedSprintNumber: { type: Number, min: 1, default: null },
   critical: { type: Boolean, default: false },
   milestone: { type: Boolean, default: false },
+  milestoneDateHistory: [{ date: { type: Date, required: true }, recordedAt: { type: Date, default: Date.now } }],
   originalAssigneeIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 }, { timestamps: true, collection: 'schedule_tasks' });
 

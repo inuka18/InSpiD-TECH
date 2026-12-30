@@ -59,6 +59,23 @@ export async function fetchScheduleTasks(projectId) {
   return api(`${schedulePath(projectId)}/tasks`);
 }
 
+export async function fetchScheduleMilestones(projectId) {
+  if (!projectId) return [];
+  return api(`${schedulePath(projectId)}/milestones`);
+}
+
+export async function createScheduleMilestone(projectId, milestone) {
+  return api(`${schedulePath(projectId)}/milestones`, { method: "POST", body: milestone });
+}
+
+export async function updateScheduleMilestone(projectId, milestoneId, changes) {
+  return api(`${schedulePath(projectId)}/milestones/${encodeURIComponent(milestoneId)}`, { method: "PATCH", body: changes });
+}
+
+export async function deleteScheduleMilestone(projectId, milestoneId) {
+  return api(`${schedulePath(projectId)}/milestones/${encodeURIComponent(milestoneId)}`, { method: "DELETE" });
+}
+
 export async function fetchScheduleLeaves(projectId) {
   if (!projectId) return [];
   return api(`${schedulePath(projectId)}/leaves`);

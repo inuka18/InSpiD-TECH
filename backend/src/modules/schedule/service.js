@@ -7,6 +7,7 @@ const { ScheduleSettings } = require('./models/ScheduleSettings');
 const { ScheduleVersion } = require('./models/ScheduleVersion');
 const { ScheduleLeave } = require('./models/ScheduleLeave');
 const { ScheduleApprovalHistory } = require('./models/ScheduleApprovalHistory');
+const { ScheduleMilestone } = require('./models/ScheduleMilestone');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_SETTINGS = { workdays: [1, 2, 3, 4, 5], hoursPerDay: 8, startHour: 9, sprintDays: 10, firstSprintNumber: 1 };
@@ -54,6 +55,7 @@ function apiTask(task, requirementTitles = new Map()) {
     plannedSprintNumber: task.plannedSprintNumber,
     critical: task.critical,
     milestone: task.milestone,
+    milestoneDateHistory: task.milestoneDateHistory ?? [],
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
   };
@@ -388,6 +390,16 @@ async function updateTask(projectId, taskId, body, actor) {
     }
   }
 
+  // Completed work keeps its actual finish date when the surrounding plan moves.
+  if (task.status === 'done') {
+    if (body.end !== undefined) body.end = task.end.toISOString();
+    if (body.start !== undefined) body.start = task.start.toISOString();
+  }
+  if (task.milestone && task.status !== 'done' && body.end !== undefined
+    && dateOf(body.end).getTime() !== dateOf(task.end).getTime()) {
+    task.milestoneDateHistory = [...(task.milestoneDateHistory ?? []), { date: task.end, recordedAt: new Date() }];
+  }
+
   if (body.dependencies === undefined && body.dependencyLinks !== undefined) {
     body.dependencies = body.dependencyLinks.map((link) => link.predecessorTaskId);
   }
@@ -561,6 +573,9 @@ async function applyPlan(projectId, actor) {
               baselineCapturedAt: new Date(),
             } : {}),
           },
+          ...(task.milestone && dateOf(end).getTime() !== dateOf(task.end).getTime()
+            ? { $push: { milestoneDateHistory: { date: task.end, recordedAt: new Date() } } }
+            : {}),
         },
       },
     };
@@ -637,6 +652,10 @@ async function propagateDependencies(projectId, changedTaskIds, settings) {
     if (dateOf(task.start) >= latestFinish) continue;
     const start = normalizeWorkingStart(latestFinish, settings);
     const end = addWorkingMinutes(start, remainingMinutes(task), settings);
+    if (task.milestone && dateOf(end).getTime() !== dateOf(task.end).getTime()) {
+      task.milestoneDateHistory = [...(task.milestoneDateHistory ?? []), { date: task.end, recordedAt: new Date() }];
+      writes.push({ updateOne: { filter: { projectId, taskId: task.taskId, status: { $ne: 'done' } }, update: { $push: { milestoneDateHistory: { date: task.end, recordedAt: new Date() } } } } });
+    }
     task.start = start;
     task.end = end;
     changed.add(task.taskId);
@@ -869,4 +888,87 @@ async function approveProject(projectId, body, actor) {
   return { projectId, approvalStatus: decision, taskCount: schedulableTasks.length, rejectedTaskCount: tasks.length - schedulableTasks.length, historyId: String(record._id), reviewedAt: record.createdAt };
 }
 
-module.exports = { getSchedule, listTasks, createTask, importTasks, updateTask, deleteTask, getSettings, updateSettings, previewPlan, applyPlan, previewLeave, applyLeave, listLeaves, listVersions, saveVersion, getVersion, deleteVersion, approveTask, approveDuration, detectStaleApprovals, approveProject };
+async function listMilestones(projectId) {
+  const tasks = await getTasks(projectId);
+  const groups = new Map();
+  tasks.filter((task) => task.requirementId).forEach((task) => {
+    if (!groups.has(task.requirementId)) groups.set(task.requirementId, []);
+    groups.get(task.requirementId).push(task);
+  });
+  const automatic = [...groups.entries()].map(([requirementId, rows]) => ({
+    milestoneId: `requirement:${requirementId}`,
+    kind: 'requirement',
+    requirementId,
+    name: `Requirement complete: ${rows[0].requirementTitle || requirementId}`,
+    date: new Date(Math.max(...rows.map((task) => dateOf(task.end).getTime()))),
+    completed: rows.every((task) => task.status === 'done'),
+  }));
+  if (tasks.length) automatic.push({
+    milestoneId: 'project:completion',
+    kind: 'project',
+    requirementId: null,
+    name: 'Project completion / launch',
+    date: new Date(Math.max(...tasks.map((task) => dateOf(task.end).getTime()))),
+    completed: tasks.every((task) => task.status === 'done'),
+  });
+
+  for (const next of automatic) {
+    const current = await ScheduleMilestone.findOne({ projectId, milestoneId: next.milestoneId });
+    if (!current) {
+      await ScheduleMilestone.create({ projectId, ...next, scheduledDate: next.kind === 'manual' ? null : next.date });
+      continue;
+    }
+    if (current.removed) continue;
+    const plannedDate = current.scheduledDate ?? current.date;
+    const scheduleChanged = plannedDate.getTime() !== next.date.getTime();
+    const newlyCompleted = !current.completed && next.completed;
+    if (newlyCompleted && current.date.getTime() !== next.date.getTime()) {
+      current.dateHistory.push({ date: current.date, recordedAt: new Date() });
+      current.date = next.date;
+      current.scheduledDate = next.date;
+    } else if (!current.completed && scheduleChanged) {
+      current.dateHistory.push({ date: current.date, recordedAt: new Date() });
+      current.date = next.date;
+      current.scheduledDate = next.date;
+    } else if (!current.scheduledDate) {
+      current.scheduledDate = next.date;
+    }
+    current.name = next.name;
+    current.completed = current.completed || next.completed;
+    await current.save();
+  }
+  return ScheduleMilestone.find({ projectId, removed: { $ne: true } }).sort({ date: 1, name: 1 }).lean();
+}
+
+async function createMilestone(projectId, body) {
+  const milestone = await ScheduleMilestone.create({
+    projectId,
+    milestoneId: `manual:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+    kind: 'manual',
+    name: body.name,
+    date: dateOf(body.date),
+  });
+  return milestone.toObject();
+}
+
+async function updateMilestone(projectId, milestoneId, body) {
+  const milestone = await ScheduleMilestone.findOne({ projectId, milestoneId });
+  if (!milestone) throw new AppError(404, 'NOT_FOUND', 'Milestone not found');
+  const date = dateOf(body.date);
+  if (milestone.date.getTime() !== date.getTime()) {
+    milestone.dateHistory.push({ date: milestone.date, recordedAt: new Date() });
+    milestone.date = date;
+    await milestone.save();
+  }
+  return milestone.toObject();
+}
+
+async function deleteMilestone(projectId, milestoneId) {
+  const milestone = await ScheduleMilestone.findOne({ projectId, milestoneId });
+  if (!milestone) throw new AppError(404, 'NOT_FOUND', 'Milestone not found');
+  if (milestone.kind === 'manual') await milestone.deleteOne();
+  else { milestone.removed = true; await milestone.save(); }
+  return { milestoneId, deleted: true };
+}
+
+module.exports = { getSchedule, listTasks, listMilestones, createMilestone, updateMilestone, deleteMilestone, createTask, importTasks, updateTask, deleteTask, getSettings, updateSettings, previewPlan, applyPlan, previewLeave, applyLeave, listLeaves, listVersions, saveVersion, getVersion, deleteVersion, approveTask, approveDuration, detectStaleApprovals, approveProject };

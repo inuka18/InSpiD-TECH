@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CalendarClock, ChevronLeft, ChevronRight, PlaneTakeoff, GitCompare } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, PlaneTakeoff, GitCompare, Diamond, X } from "lucide-react";
 import { RootCausePanel } from "./components/RootCausePanel";
 import { BaselineCompareModal } from "./components/BaselineCompareModal";
 import { Card, CardHeader, CardTitle, CardContent } from "../../components/ui/card";
@@ -15,6 +15,7 @@ import { TaskAssignmentList } from "./components/TaskAssignmentList";
 import { VarianceDrillDownModal } from "./components/VarianceDrillDownModal";
 import { getLeaveLabel } from "./lib/leaveAutomation";
 import { useSchedulePhases } from "../../hooks/useSchedulePhases";
+import { useScheduleMilestones } from "../../hooks/useScheduleMilestones";
 import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useScheduleView } from "../../hooks/useScheduleView";
 import { getTeamMemberById } from "../../data/mockTeam";
@@ -32,14 +33,17 @@ import {
   formatShortDate,
   addDays,
   isSameDay,
+  startOfDay,
   isOnLeaveOnDate,
   taskAssigneeIds,
 } from "./lib/scheduleUtils";
 import { getProjectDateRange } from "./lib/projectDateRange";
+import { MilestoneHistoryDialog } from "./components/MilestoneHistoryDialog";
 
 export function DayViewPage() {
   const { activeProject, activeProjectId } = useScheduleView();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
+  const { milestones } = useScheduleMilestones(activeProjectId);
   const { settings: workCalendar } = useWorkCalendar();
   const { data: capacity } = useResourceCapacity(activeProjectId);
   const { data: projectTeam = [] } = useTeam(activeProjectId);
@@ -47,6 +51,8 @@ export function DayViewPage() {
   const [viewDate, setViewDate] = useState(() => new Date(TODAY));
   const [selectedTask, setSelectedTask] = useState(null);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [milestoneNoticeOpen, setMilestoneNoticeOpen] = useState(false);
+  const [selectedMilestone, setSelectedMilestone] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tasks = useMemo(() => flattenTasks(phases), [phases]);
@@ -61,6 +67,7 @@ export function DayViewPage() {
   // Activity Feed / Notifications) land here with ?date=<iso> to jump
   // straight to the day that task starts on.
   useEffect(() => {
+    if (loading) return;
     const dateParam = searchParams.get("date");
     if (!dateParam) return;
     // Calendar links use a date-only value. Parsing it at midday keeps the
@@ -78,13 +85,26 @@ export function DayViewPage() {
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, projectStart?.getTime(), lastProjectDay?.getTime()]);
+  }, [searchParams, projectStart?.getTime(), lastProjectDay?.getTime(), loading]);
 
   const dayTasks = useMemo(
     () => tasks.filter((t) => isTaskActiveOn(t, viewDate)),
     [tasks, viewDate, workCalendar]
   );
+  const dayMilestones = useMemo(() => milestones.filter((milestone) => isSameDay(milestone.date, viewDate)), [milestones, viewDate]);
+  const hasOverdueMilestone = dayMilestones.some((milestone) => !milestone.completed && startOfDay(milestone.date) < startOfDay(TODAY));
+  const milestoneDiamondClass = hasOverdueMilestone
+    ? "fill-red-400 text-red-700 dark:text-red-400"
+    : dayMilestones.length > 0 && dayMilestones.every((milestone) => milestone.completed)
+      ? "fill-emerald-400 text-emerald-700 dark:text-emerald-400"
+      : "fill-amber-400 text-amber-700 dark:text-amber-400";
   const viewDateKey = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, "0")}-${String(viewDate.getDate()).padStart(2, "0")}`;
+  useEffect(() => {
+    setMilestoneNoticeOpen(dayMilestones.length > 0);
+    if (!dayMilestones.length) return undefined;
+    const timer = window.setTimeout(() => setMilestoneNoticeOpen(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [viewDateKey, dayMilestones]);
   const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === viewDateKey);
   const delayedTasks = dayTasks.filter(isAtRisk);
   const peopleCount = new Set(dayTasks.flatMap(taskAssigneeIds)).size;
@@ -133,6 +153,29 @@ export function DayViewPage() {
       </Card>
 
       <ScheduleStatRow tasks={dayTasks} delayedCount={delayedTasks.length} peopleCount={peopleCount} />
+
+      {milestoneNoticeOpen && dayMilestones.length > 0 && <aside role="status" aria-live="polite" className="fixed right-4 top-20 z-[70] w-[min(92vw,26rem)] overflow-hidden rounded-xl border border-primary/20 border-l-4 border-l-primary bg-card shadow-xl animate-slide-up">
+        <div className="flex items-start gap-3 p-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+            <Diamond className={`h-4 w-4 ${milestoneDiamondClass}`} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Schedule update · {formatShortDate(viewDate)}</p>
+            <h2 className="mt-0.5 text-sm font-semibold text-foreground">Milestone on this day</h2>
+            <ul className="mt-2 space-y-2">
+              {dayMilestones.map((milestone) => {
+                const overdue = !milestone.completed && startOfDay(milestone.date) < startOfDay(TODAY);
+                const status = milestone.completed ? "Complete" : overdue ? "Overdue" : "Planned";
+                return <li key={milestone.milestoneId} className="flex items-start gap-2 rounded-md border border-border bg-background px-2.5 py-2">
+                  <button type="button" onClick={() => setSelectedMilestone(milestone)} className="min-w-0 flex-1 text-left text-xs font-medium text-foreground hover:text-primary hover:underline">{milestone.name}</button>
+                  <Badge variant={milestone.completed ? "success" : overdue ? "danger" : "outline"} className="shrink-0 text-[10px]">{status}</Badge>
+                </li>;
+              })}
+            </ul>
+          </div>
+          <button type="button" aria-label="Dismiss milestone notification" onClick={() => setMilestoneNoticeOpen(false)} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-4 w-4" /></button>
+        </div>
+      </aside>}
 
       <div className="grid gap-4 xl:grid-cols-2">
       <Card>
@@ -262,6 +305,7 @@ export function DayViewPage() {
         label="Day"
         showGantt={false}
       />
+      <MilestoneHistoryDialog milestone={selectedMilestone} open={Boolean(selectedMilestone)} onOpenChange={(open) => { if (!open) setSelectedMilestone(null); }} />
     </div>
   );
 }

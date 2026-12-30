@@ -24,7 +24,7 @@ import {
 import { ResourceAvatar } from "./ResourceAvatar";
 import { useRequirements } from "../../../hooks/useRequirements";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "../../../components/ui/dialog";
 import { Label } from "../../../components/ui/label";
 
@@ -99,33 +99,34 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="max-h-[90dvh] w-[min(42rem,calc(100vw-2rem))] max-w-none overflow-x-hidden overflow-y-auto p-0">
+        <DialogHeader className="sticky top-0 z-10 border-b border-border bg-background px-5 py-4 pr-12">
           <DialogTitle>{pendingTask ? "Create schedule task" : "Edit task"}</DialogTitle>
+          <DialogDescription>{pendingTask ? "Add the task details, timing, and links to your project plan." : "Update the task details and its schedule links."}</DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={async (event) => { event.preventDefault(); setSubmitError(""); try { await onSave(form); } catch (error) { setSubmitError(error.message || "Could not save the task."); } }}>
-          <section className="space-y-3 rounded-lg border border-border p-3">
+        <form className="min-w-0 space-y-4 px-5 pb-5" onSubmit={async (event) => { event.preventDefault(); setSubmitError(""); try { await onSave(form); } catch (error) { setSubmitError(error.message || "Could not save the task."); } }}>
+          <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Task details</h4>
             <div className="space-y-1.5">
               <Label htmlFor="schedule-task-name">Task name</Label>
-              <Input id="schedule-task-name" value={form.name} onChange={set("name")} required autoFocus />
+              <Input id="schedule-task-name" value={form.name} onChange={set("name")} required autoFocus className="w-full min-w-0" placeholder="What needs to be done?" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="schedule-task-assignee">Assigned resource</Label>
-                <select id="schedule-task-assignee" value={form.assigneeId} onChange={set("assigneeId")} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                <select id="schedule-task-assignee" value={form.assigneeId} onChange={set("assigneeId")} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
                   <option value="">Unassigned</option>
                   {team.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.jobTitle}</option>)}
                 </select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="schedule-task-status">Status</Label>
-                <select id="schedule-task-status" value={form.status} onChange={set("status")} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                <select id="schedule-task-status" value={form.status} onChange={set("status")} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
                   {TASK_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="schedule-task-start">Start date</Label>
                 <Input id="schedule-task-start" type="date" value={form.start} onChange={set("start")} required />
@@ -140,18 +141,20 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
               <Input id="schedule-task-people" type="number" min="1" max={Math.max(1, team.length)} value={form.requiredAssigneeCount} onChange={set("requiredAssigneeCount")} required />
             </div>
           </section>
-          <section className="space-y-3 rounded-lg border border-border p-3">
+          <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requirement</h4>
-            <select aria-label="Choose existing requirement" value={requirements.some((item) => item.id === form.requirementId) ? form.requirementId : ""} onChange={(event) => setForm((current) => ({ ...current, requirementId: event.target.value }))} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+            <p className="text-xs text-muted-foreground">Link this task to a project requirement, or enter its ID below.</p>
+            <select aria-label="Choose existing requirement" value={requirements.some((item) => item.id === form.requirementId) ? form.requirementId : ""} onChange={(event) => setForm((current) => ({ ...current, requirementId: event.target.value }))} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
               <option value="" disabled>Select an existing requirement…</option>
               {requirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.id} · {requirement.title}</option>)}
             </select>
-            <Input aria-label="Requirement ID" value={form.requirementId} onChange={set("requirementId")} placeholder="Or type requirement ID" />
+            <Input aria-label="Requirement ID" value={form.requirementId} onChange={set("requirementId")} placeholder="Requirement ID (optional)" className="w-full min-w-0" />
           </section>
-          <section className="space-y-3 rounded-lg border border-border p-3">
+          <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Predecessors</h4>
-            <div className="flex gap-2"><select aria-label="Choose predecessor task" value={form.dependencyChoice} onChange={set("dependencyChoice")} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose existing task…</option>{otherTasks.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyChoice); setForm((current) => ({ ...current, dependencyChoice: "" })); }} disabled={!form.dependencyChoice}>Add</Button></div>
-            <div className="flex gap-2"><Input aria-label="Type predecessor task ID" value={form.dependencyText} onChange={set("dependencyText")} placeholder="Or type a task ID" /><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyText); setForm((current) => ({ ...current, dependencyText: "" })); }} disabled={!form.dependencyText.trim()}>Add ID</Button></div>
+            <p className="text-xs text-muted-foreground">Choose tasks that must finish before this task can start.</p>
+            <div className="flex min-w-0 gap-2"><select aria-label="Choose predecessor task" value={form.dependencyChoice} onChange={set("dependencyChoice")} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose existing task…</option>{otherTasks.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyChoice); setForm((current) => ({ ...current, dependencyChoice: "" })); }} disabled={!form.dependencyChoice}>Add</Button></div>
+            <div className="flex min-w-0 gap-2"><Input aria-label="Type predecessor task ID" value={form.dependencyText} onChange={set("dependencyText")} placeholder="Or enter a task ID" className="min-w-0 flex-1" /><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyText); setForm((current) => ({ ...current, dependencyText: "" })); }} disabled={!form.dependencyText.trim()}>Add ID</Button></div>
             {form.dependencies.length > 0 && <div className="flex flex-wrap gap-1.5">{form.dependencies.map((id) => <button key={id} type="button" onClick={() => setForm((current) => ({ ...current, dependencies: current.dependencies.filter((value) => value !== id) }))} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{id} <span aria-hidden="true">×</span></button>)}</div>}
           </section>
           {pendingTask && <div className="space-y-1.5">
@@ -161,7 +164,7 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
             {form.successors.length > 0 && <div className="flex flex-wrap gap-1.5">{form.successors.map((id) => <button key={id} type="button" onClick={() => setForm((current) => ({ ...current, successors: current.successors.filter((value) => value !== id) }))} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{id} <span aria-hidden="true">×</span></button>)}</div>}
           </div>}
           {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-background py-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit">{pendingTask ? "Create task" : "Save changes"}</Button>
           </div>
