@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Maximize2, Minimize2, GanttChartSquare, Diamond, Circle } from "lucide-react";
+import { ChevronDown, ChevronRight, Maximize2, Minimize2, GanttChartSquare, Diamond, X, Pencil, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { TaskBar } from "./TaskBar";
 import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
@@ -15,13 +15,16 @@ import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { cn } from "../../../lib/utils";
 import { useWorkCalendar, workingDaysBetween } from "../context/WorkCalendarContext";
 import { getTaskEffortMinutes } from "../lib/requirementPlanner";
-import { updateScheduleTask } from "../../../services/schedulePhasesService";
+import { updateScheduleTask, fetchScheduleMilestones, createScheduleMilestone, updateScheduleMilestone, deleteScheduleMilestone } from "../../../services/schedulePhasesService";
 import { fetchProjectTeam } from "../../../services/teamService";
 import { ResourceAvatar } from "../../../components/common/ResourceAvatar";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
+import { MilestoneHistoryDialog } from "./MilestoneHistoryDialog";
 
 const HEADER_H = 48;
 const PHASE_H  = 32;
 const ROW_H    = 48;
+const MILESTONE_H = 40;
 const PANE_SCROLLBAR_BUFFER_H = 16;
 
 // Fixed-width columns (short, fixed-format content). Name and Resource are
@@ -137,11 +140,11 @@ function StatusDot({ task, isPM, onChangeStatus }) {
 // ------ Core chart body (shared between inline + fullscreen) ------------------------------------------------------------------
 function GanttBody({
   flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
-  rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight, ganttViewportHeight,
+  rangeStart, rangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight, ganttViewportHeight, scale,
   dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM,
   teamById,
-  handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
-  workCalendar,
+  handleReschedule, handleChangeStatus, totalDays, pxPerDay,
+  workCalendar, milestones = [], onMilestoneClick, onShowTaskMilestoneHistory,
   fullscreen = false,
 }) {
   const containerRef = useRef(null);
@@ -215,6 +218,21 @@ function GanttBody({
             </button>;
           }
 
+          if (row.type === "milestone") {
+            const { milestone } = row;
+            const overdue = !milestone.completed && startOfDay(milestone.date) < startOfDay(TODAY);
+            const markerClass = milestone.completed ? "fill-emerald-400 text-emerald-700" : overdue ? "fill-red-400 text-red-700" : "fill-amber-400 text-amber-700";
+            return <div key={milestone.milestoneId} className="flex h-10 shrink-0 items-center gap-2 border-t border-amber-200/70 bg-amber-50/50 px-3 dark:border-amber-900/60 dark:bg-amber-950/10">
+              <Diamond className={`h-3.5 w-3.5 shrink-0 ${markerClass}`} />
+              <span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-foreground" title={milestone.name}>{milestone.name}</span>
+              <span className="shrink-0 text-[10px] font-medium tabular-nums text-muted-foreground">{formatShortDate(milestone.date)}</span>
+              {isPM && <span className="flex shrink-0 items-center gap-0.5">
+                <button type="button" aria-label={`Edit ${milestone.name}`} title="Edit milestone date" onClick={() => onMilestoneClick?.(milestone)} className="rounded p-1 text-muted-foreground hover:bg-background hover:text-primary"><Pencil className="h-3 w-3" /></button>
+                <button type="button" aria-label={`Remove ${milestone.name}`} title="Remove milestone" onClick={() => onMilestoneClick?.(milestone)} className="rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"><Trash2 className="h-3 w-3" /></button>
+              </span>}
+            </div>;
+          }
+
           const { task, num } = row;
           const relations = dependencyRelations.get(task.id) ?? { predecessors: [], successors: [] };
           const relationTitle = [
@@ -250,9 +268,6 @@ function GanttBody({
               {/* Task Name — flexible, gets whatever room the panel has */}
               <div className="flex min-w-[90px] flex-[2] items-center gap-1.5 border-r border-border/30 px-2 xl:min-w-[180px] xl:gap-2 xl:px-3">
                 <StatusDot task={task} isPM={isPM} onChangeStatus={handleChangeStatus} />
-                {(isPM || task.milestone) && <button type="button" aria-label={task.milestone ? `Remove milestone from ${task.name}` : `Mark ${task.name} as milestone`} aria-pressed={Boolean(task.milestone)} title={task.milestone ? "Milestone - click to remove" : "Mark as milestone"} onClick={(event) => { event.stopPropagation(); if (isPM) handleToggleMilestone(task); }} className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-primary", isPM && "hover:bg-muted")}>
-                  {task.milestone ? <Diamond className="h-3.5 w-3.5 fill-amber-500 text-amber-600" /> : <Circle className="h-2.5 w-2.5 text-muted-foreground/55" />}
-                </button>}
                 {task.critical && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" title="Critical" />}
                 {(relations.predecessors.length > 0 || relations.successors.length > 0) && <span className="flex shrink-0 items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-violet-700 dark:bg-violet-950 dark:text-violet-300" title={relationTitle} aria-label={relationTitle}>
                   {relations.predecessors.length > 0 && <span className="text-[8px] font-semibold tabular-nums">P {relations.predecessors.length}</span>}
@@ -381,6 +396,18 @@ function GanttBody({
           )}
 
           {flatRows.map((row, idx) => {
+            if (row.type === "milestone") {
+              const milestone = row.milestone;
+              const overdue = !milestone.completed && startOfDay(milestone.date) < startOfDay(TODAY);
+              const markerClass = milestone.completed ? "fill-emerald-400 text-emerald-700" : overdue ? "fill-red-400 text-red-700" : "fill-amber-400 text-amber-700";
+              const pos = scale(milestone.date);
+              return <div key={`timeline:${milestone.milestoneId}`} className="relative h-10 shrink-0 border-t border-amber-200/70 bg-amber-50/30 dark:border-amber-900/60 dark:bg-amber-950/5">
+                <div className="absolute bottom-0 top-0 border-l border-dashed border-amber-500/40" style={{ left: `${pos}${unit}` }} />
+                <button type="button" onClick={() => onMilestoneClick?.(milestone)} title={`${milestone.name} · ${formatShortDate(milestone.date)} · click for date history`} aria-label={`${milestone.name}, ${formatShortDate(milestone.date)}`} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-card p-0.5 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary" style={{ left: `${pos}${unit}` }}>
+                  <Diamond className={`h-4 w-4 ${markerClass}`} />
+                </button>
+              </div>;
+            }
             if (row.type === "phase" || row.type === "requirement") {
               const start = row.type === "phase" ? row.phase.start : row.start;
               const end = row.type === "phase" ? row.phase.end : row.end;
@@ -422,7 +449,8 @@ function GanttBody({
                   rangeStart={rangeStart}
                   rangeEnd={rangeEnd}
                   onClick={onSelectTask}
-                  draggable={isPM}
+                  onShowMilestoneHistory={onShowTaskMilestoneHistory}
+                  draggable={isPM && task.status !== "done"}
                   onReschedule={handleReschedule}
                   containerRef={containerRef}
                   totalDays={totalDays}
@@ -473,8 +501,14 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [renderTick, bump]        = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [milestones, setMilestones] = useState([]);
+  const [milestoneName, setMilestoneName] = useState("");
+  const [milestoneDate, setMilestoneDate] = useState("");
+  const [milestoneError, setMilestoneError] = useState("");
+  const [milestoneFormOpen, setMilestoneFormOpen] = useState(false);
+  const [selectedMilestone, setSelectedMilestone] = useState(null);
   const forceRender = () => bump((n) => n + 1);
-  const { pushHistory, refreshSchedule, activeVersion } = useScheduleHistory();
+  const { pushHistory, refreshSchedule, refreshToken, activeVersion } = useScheduleHistory();
   const canEditSchedule = isPM && !activeVersion;
   useEffect(() => {
     let cancelled = false;
@@ -483,6 +517,36 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       .catch(() => { if (!cancelled) setProjectTeam([]); });
     return () => { cancelled = true; };
   }, [projectId]);
+  const loadMilestones = async () => {
+    if (!projectId) return;
+    try { setMilestones(await fetchScheduleMilestones(projectId)); }
+    catch (error) { setMilestoneError(error.message || "Could not load milestones."); }
+  };
+  useEffect(() => { loadMilestones(); }, [projectId, refreshToken]);
+  const addManualMilestone = async (event) => {
+    event.preventDefault();
+    setMilestoneError("");
+    try {
+      await createScheduleMilestone(projectId, { name: milestoneName.trim(), date: new Date(`${milestoneDate}T12:00:00`).toISOString() });
+      setMilestoneName(""); setMilestoneDate(""); setMilestoneFormOpen(false); await loadMilestones();
+    } catch (error) { setMilestoneError(error.message || "Could not add milestone."); }
+  };
+  const showMilestoneHistory = (milestone) => {
+    setSelectedMilestone(milestone);
+  };
+  const removeManualMilestone = async (milestone) => {
+    await deleteScheduleMilestone(projectId, milestone.milestoneId);
+    await loadMilestones();
+  };
+  const updateManualMilestoneDate = async (milestone, date) => {
+    try {
+      await updateScheduleMilestone(projectId, milestone.milestoneId, { date: new Date(`${date}T12:00:00`).toISOString() });
+      await loadMilestones();
+      return true;
+    } catch (error) {
+      throw error;
+    }
+  };
   const teamById = useMemo(() => new Map(projectTeam.map((member) => [String(member.id), member])), [projectTeam]);
   const allTasks = useMemo(() => phases.flatMap((phase) => phase.tasks ?? []), [phases]);
   const taskById = useMemo(() => new Map(allTasks.map((task) => [task.id, task])), [allTasks]);
@@ -587,24 +651,6 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       console.error("Could not save task status:", error);
     }
   };
-  const handleToggleMilestone = async (task) => {
-    const previous = task.milestone;
-    task.milestone = !task.milestone;
-    forceRender();
-    try {
-      await updateScheduleTask(projectId, task.id, { milestone: task.milestone });
-      pushHistory(`${task.milestone ? "Marked" : "Removed"} milestone: "${task.name}"`, async () => {
-        await updateScheduleTask(projectId, task.id, { milestone: previous });
-        task.milestone = previous;
-      });
-      refreshSchedule();
-    } catch (error) {
-      task.milestone = previous;
-      forceRender();
-      console.error("Could not save milestone:", error);
-    }
-  };
-
   if (visiblePhases.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
@@ -615,35 +661,91 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
 
   const flatRows = [];
   let taskNum = 1;
+  const dateOrderedPhases = [...visiblePhases].sort((a, b) => new Date(a.start) - new Date(b.start));
+  const dateOrderedMilestones = [...milestones].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.name).localeCompare(String(b.name)));
+  const requirementMilestones = new Map(dateOrderedMilestones.filter((item) => item.kind === "requirement").map((item) => [item.requirementId, item]));
+  const lastPhaseByRequirement = new Map();
+  dateOrderedPhases.forEach((phase) => phase.tasks.forEach((task) => { if (task.requirementId) lastPhaseByRequirement.set(task.requirementId, phase.id); }));
+  const manualMilestonesByPhase = new Map();
+  dateOrderedMilestones.filter((item) => item.kind === "manual").forEach((milestone) => {
+    const nearestPhase = dateOrderedPhases.reduce((closest, phase) => {
+      const distance = Math.min(...phase.tasks.map((task) => Math.abs(new Date(task.end) - new Date(milestone.date))));
+      return !closest || distance < closest.distance ? { id: phase.id, distance } : closest;
+    }, null);
+    if (nearestPhase) {
+      if (!manualMilestonesByPhase.has(nearestPhase.id)) manualMilestonesByPhase.set(nearestPhase.id, []);
+      manualMilestonesByPhase.get(nearestPhase.id).push(milestone);
+    }
+  });
+  const appendMilestonesForPhase = (phaseId) => {
+    const phaseMilestones = [];
+    for (const [requirementId, lastPhaseId] of lastPhaseByRequirement) {
+      const milestone = requirementMilestones.get(requirementId);
+      if (lastPhaseId === phaseId && milestone) phaseMilestones.push(milestone);
+    }
+    phaseMilestones.push(...(manualMilestonesByPhase.get(phaseId) ?? []));
+    phaseMilestones.sort((a, b) => new Date(a.date) - new Date(b.date));
+    phaseMilestones.forEach((milestone) => flatRows.push({ type: "milestone", milestone }));
+  };
   if (groupByPhaseRequirement) {
-    visiblePhases.forEach((phase) => {
+    dateOrderedPhases.forEach((phase) => {
       flatRows.push({ type: "phase", phase });
-      if (!collapsed.has(phase.id)) {
-        const groups = new Map();
-        phase.tasks.forEach((task) => { const id = task.requirementId || "unlinked"; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(task); });
-        groups.forEach((tasks, requirementId) => {
+      const groups = new Map();
+      phase.tasks.forEach((task) => { const id = task.requirementId || "unlinked"; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(task); });
+      const blocks = [...groups.entries()].map(([requirementId, tasks]) => {
+        const milestone = requirementId !== "unlinked" && lastPhaseByRequirement.get(requirementId) === phase.id ? requirementMilestones.get(requirementId) : null;
+        return { type: "requirement", requirementId, tasks, milestone, date: milestone?.date ?? new Date(Math.max(...tasks.map((task) => new Date(task.end).getTime()))) };
+      });
+      blocks.push(...(manualMilestonesByPhase.get(phase.id) ?? []).map((milestone) => ({ type: "milestone", milestone, date: milestone.date })));
+      if (collapsed.has(phase.id)) {
+        blocks.splice(0, blocks.length, ...[
+          ...[...lastPhaseByRequirement].filter(([, phaseId]) => phaseId === phase.id).map(([requirementId]) => requirementMilestones.get(requirementId)).filter(Boolean).map((milestone) => ({ type: "milestone", milestone, date: milestone.date })),
+          ...(manualMilestonesByPhase.get(phase.id) ?? []).map((milestone) => ({ type: "milestone", milestone, date: milestone.date })),
+        ]);
+      }
+      blocks.sort((a, b) => new Date(a.date) - new Date(b.date));
+      blocks.forEach((block) => {
+        if (block.type === "milestone") {
+          flatRows.push({ type: "milestone", milestone: block.milestone });
+        } else {
+          const { requirementId, tasks, milestone } = block;
           const id = `requirement:${phase.id}:${requirementId}`;
           flatRows.push({ type: "requirement", id, requirementId: requirementId === "unlinked" ? "No requirement" : requirementId, title: requirementTitleFor(requirementId, tasks), ...getTaskDateRange(tasks), tasks });
           if (!collapsed.has(id)) tasks.forEach((task) => flatRows.push({ type: "task", task, phase, num: taskNum++ }));
-        });
-      }
+          if (milestone) flatRows.push({ type: "milestone", milestone });
+        }
+      });
     });
   } else if (groupByRequirement) {
     const groups = new Map();
-    visiblePhases.flatMap((phase) => phase.tasks).forEach((task) => {
+    dateOrderedPhases.flatMap((phase) => phase.tasks).forEach((task) => {
       const id = task.requirementId || "unlinked";
       if (!groups.has(id)) groups.set(id, []);
       groups.get(id).push(task);
     });
-    groups.forEach((tasks, requirementId) => {
-      const id = `requirement:${requirementId}`;
-      flatRows.push({ type: "requirement", id, requirementId: requirementId === "unlinked" ? "No requirement" : requirementId, title: requirementTitleFor(requirementId, tasks), ...getTaskDateRange(tasks), tasks });
-      if (!collapsed.has(id)) tasks.forEach((task) => flatRows.push({ type: "task", task, num: taskNum++ }));
+    const blocks = [...groups.entries()].map(([requirementId, tasks]) => {
+      const milestone = requirementId !== "unlinked" ? requirementMilestones.get(requirementId) : null;
+      return { type: "requirement", requirementId, tasks, milestone, date: milestone?.date ?? new Date(Math.max(...tasks.map((task) => new Date(task.end).getTime()))) };
     });
-  } else visiblePhases.forEach((phase) => {
+    blocks.push(...dateOrderedMilestones.filter((item) => item.kind === "manual").map((milestone) => ({ type: "milestone", milestone, date: milestone.date })));
+    blocks.sort((a, b) => new Date(a.date) - new Date(b.date));
+    blocks.forEach((block) => {
+      if (block.type === "milestone") flatRows.push({ type: "milestone", milestone: block.milestone });
+      else {
+        const { requirementId, tasks, milestone } = block;
+        const id = `requirement:${requirementId}`;
+        flatRows.push({ type: "requirement", id, requirementId: requirementId === "unlinked" ? "No requirement" : requirementId, title: requirementTitleFor(requirementId, tasks), ...getTaskDateRange(tasks), tasks });
+        if (!collapsed.has(id)) tasks.forEach((task) => flatRows.push({ type: "task", task, num: taskNum++ }));
+        if (milestone) flatRows.push({ type: "milestone", milestone });
+      }
+    });
+  } else dateOrderedPhases.forEach((phase) => {
     flatRows.push({ type: "phase", phase });
     if (!collapsed.has(phase.id)) phase.tasks.forEach((task) => flatRows.push({ type: "task", task, phase, num: taskNum++ }));
+    appendMilestonesForPhase(phase.id);
   });
+  const projectMilestone = dateOrderedMilestones.find((item) => item.kind === "project");
+  if (projectMilestone) flatRows.push({ type: "milestone", milestone: projectMilestone });
 
   // Derive connector positions from the same rows that are rendered. This
   // keeps dependency endpoints aligned when phase/requirement groups collapse
@@ -659,7 +761,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       });
       timelineHeight += ROW_H;
     } else {
-      timelineHeight += PHASE_H;
+      timelineHeight += row.type === "milestone" ? MILESTONE_H : PHASE_H;
     }
   });
 
@@ -687,17 +789,17 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   let visibleTaskRows = 0;
   for (const row of flatRows) {
     if (visibleTaskRows >= 25) break;
-    ganttViewportHeight += row.type === "task" ? ROW_H : PHASE_H;
+    ganttViewportHeight += row.type === "task" ? ROW_H : row.type === "milestone" ? MILESTONE_H : PHASE_H;
     if (row.type === "task") visibleTaskRows += 1;
   }
   const bodyProps = {
     ganttViewportHeight,
     flatRows, collapsed, toggleCollapsed, groupByRequirement, groupByPhaseRequirement,
-    rangeStart, rangeEnd: chartRangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight,
+    rangeStart, rangeEnd: chartRangeEnd, ticks, todayPos, usesPx, coordWidth, timelineHeight, scale,
     dependencyLines, dependencyRelations, onSelectTask, onSelectResource, capacity, isPM: canEditSchedule,
     teamById,
-    handleReschedule, handleChangeStatus, handleToggleMilestone, totalDays, pxPerDay,
-    workCalendar,
+    handleReschedule, handleChangeStatus, totalDays, pxPerDay,
+    workCalendar, milestones, onMilestoneClick: showMilestoneHistory, onUpdateMilestone: updateManualMilestoneDate, onDeleteMilestone: removeManualMilestone,
   };
 
   return (
@@ -716,6 +818,9 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
           <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#c74848]" />Late</span>
           <span className="flex items-center gap-1"><i className="w-4 border-t-2 border-violet-600 dark:border-violet-400" />Predecessor to successor</span>
         </div>
+        {canEditSchedule && <button type="button" onClick={() => { setMilestoneError(""); setMilestoneFormOpen((open) => !open); }} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm outline-none transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary" aria-expanded={milestoneFormOpen}>
+          <Diamond className="h-3.5 w-3.5 fill-white text-current" aria-hidden="true" /> Add milestone
+        </button>}
         <button
           type="button"
           onClick={() => setFullscreen(true)}
@@ -726,6 +831,15 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
         </button>
       </div>
 
+      {milestoneFormOpen && <form onSubmit={addManualMilestone} className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-sm">
+          <span className="mr-1 text-xs font-semibold text-foreground">New milestone</span>
+          <input aria-label="Milestone name" value={milestoneName} onChange={(event) => setMilestoneName(event.target.value)} placeholder="Milestone name" required maxLength={160} className="h-8 w-36 rounded-md border border-input bg-background px-2 text-xs" />
+          <input aria-label="Milestone date" type="date" value={milestoneDate} onChange={(event) => setMilestoneDate(event.target.value)} required className="h-8 rounded-md border border-input bg-background px-2 text-xs" />
+          <button type="submit" className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground">Add</button>
+          <button type="button" onClick={() => setMilestoneFormOpen(false)} aria-label="Close milestone form" className="ml-auto rounded p-1 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
+          {milestoneError && <span role="alert" className="w-full text-xs text-destructive">{milestoneError}</span>}
+        </form>}
+
       <GanttBody {...bodyProps} />
 
       {fullscreen && (
@@ -733,6 +847,14 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
           <GanttBody {...bodyProps} fullscreen />
         </FullscreenGantt>
       )}
+      <MilestoneHistoryDialog
+        milestone={selectedMilestone}
+        open={Boolean(selectedMilestone)}
+        onOpenChange={(open) => { if (!open) setSelectedMilestone(null); }}
+        canEdit={canEditSchedule && selectedMilestone?.kind === "manual"}
+        onSaveDate={updateManualMilestoneDate}
+        onRemove={removeManualMilestone}
+      />
     </>
   );
 }

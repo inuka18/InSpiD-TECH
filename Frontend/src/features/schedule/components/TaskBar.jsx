@@ -3,7 +3,7 @@ import { Diamond } from "lucide-react";
 import { isLate } from "../lib/scheduleUtils";
 import { cn } from "../../../lib/utils";
 
-export function TaskBar({ task, rangeStart, rangeEnd, onClick, draggable, onReschedule, containerRef, totalDays, pxPerDay, rowHeight = 48 }) {
+export function TaskBar({ task, rangeStart, rangeEnd, onClick, onShowMilestoneHistory, draggable, onReschedule, containerRef, totalDays, pxPerDay, rowHeight = 48 }) {
   const totalMs = rangeEnd.getTime() - rangeStart.getTime();
   const pct = (date) => {
     const clamped = Math.min(Math.max(new Date(date).getTime(), rangeStart.getTime()), rangeEnd.getTime());
@@ -26,6 +26,9 @@ export function TaskBar({ task, rangeStart, rangeEnd, onClick, draggable, onResc
       : task.status === "in-progress"
         ? "bg-gradient-to-r from-blue-500 to-blue-700"
         : "bg-gradient-to-r from-slate-400 to-slate-500";
+  const milestoneColor = task.status === "done"
+    ? "fill-emerald-400 text-emerald-700"
+    : isLate(task) ? "fill-red-400 text-red-700" : "fill-amber-400 text-amber-700";
 
   // Vertical positions relative to row height
   const baselineTop = Math.round(rowHeight * 0.13);
@@ -110,7 +113,7 @@ export function TaskBar({ task, rangeStart, rangeEnd, onClick, draggable, onResc
         <span className="relative truncate px-2">{task.name}</span>
       </button>}
 
-      {task.milestone && <Diamond className="absolute z-10 h-5 w-5 fill-amber-400 text-amber-700 drop-shadow-md" style={{ left: `calc(${barRight}% - 10px)`, top: Math.round((rowHeight - 20) / 2) }} aria-label={`${task.name} milestone`} role="img" />}
+      {task.milestone && <button type="button" onClick={(event) => { event.stopPropagation(); onShowMilestoneHistory?.(task); }} className="absolute z-10 rounded p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" style={{ left: `calc(${barRight}% - 12px)`, top: Math.round((rowHeight - 24) / 2) }} aria-label={`${task.name} milestone on ${new Date(task.end).toLocaleDateString()}`} title={`${task.name} milestone · ${new Date(task.end).toLocaleDateString()} · click for date history`}><Diamond className={`h-5 w-5 ${milestoneColor} drop-shadow-md`} /></button>}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { DurationEstimateChart } from "./components/DurationEstimateChart";
 import { ImpactReschedulePanel } from "./components/ImpactReschedulePanel";
 import { PertNetworkDiagram } from "../dashboard/components/PertNetworkDiagram";
 import { useSchedulePhases } from "../../hooks/useSchedulePhases";
+import { useScheduleMilestones } from "../../hooks/useScheduleMilestones";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useRole, ROLES } from "../../context/RoleContext";
 import { useScheduleHistory } from "./context/ScheduleHistoryContext";
@@ -68,6 +69,7 @@ export function ScheduleOverviewPage() {
   const weekEnd = endOfDay(addDays(weekStart, 6));
   const { role } = useRole();
   const { data: phases, loading } = useSchedulePhases(activeProjectId);
+  const { milestones } = useScheduleMilestones(activeProjectId);
   const { pushHistory, saveVersion, versions, refreshSchedule, activeVersion, versionLoading, toggleVersionView, deleteVersion } = useScheduleHistory();
   const isPmUser = role === ROLES.PM;
   const isPM = isPmUser && !activeVersion;
@@ -394,7 +396,7 @@ export function ScheduleOverviewPage() {
 
       {/* MILESTONE TRACKER — ORIGINAL VS ACTUAL */}
       {!loading && (
-        <MilestoneCompareTable tasks={tasks} />
+        <MilestoneCompareTable tasks={tasks} milestones={milestones} />
       )}
 
       <VarianceDrillDownModal
