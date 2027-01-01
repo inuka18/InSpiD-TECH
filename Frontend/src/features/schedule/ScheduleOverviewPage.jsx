@@ -78,6 +78,7 @@ export function ScheduleOverviewPage() {
 
   const [listDrill, setListDrill] = useState(null);
   const [toast, setToast]         = useState(null);
+  const [savingVersion, setSavingVersion] = useState(false);
   const [, bump]                  = useState(0);
   const projectVersions = versions.filter((version) => version.projectId === activeProjectId);
 
@@ -352,16 +353,18 @@ export function ScheduleOverviewPage() {
         <Card>
           <CardHeader className="flex-row items-start justify-between gap-3 space-y-0">
             <CardTitle className="text-base">Saved schedule versions</CardTitle>
-            <Button size="sm" disabled={!isPM || tasks.length === 0} onClick={async () => {
+            <Button size="sm" disabled={!isPM || tasks.length === 0 || savingVersion} onClick={async () => {
+              setSavingVersion(true);
               try {
-                const version = await saveVersion("Manual schedule snapshot", tasks, activeProjectId);
-                await toggleVersionView(version.id);
+                const version = await saveVersion("Manual schedule snapshot", tasks);
                 setToast(`Saved ${version.label} with ${version.taskCount} tasks.`);
               } catch (error) {
                 console.error("Could not save schedule version:", error);
                 setToast(error.message || "Could not save schedule version.");
+              } finally {
+                setSavingVersion(false);
               }
-            }}><Save className="h-4 w-4" />Save version</Button>
+            }}><Save className="h-4 w-4" />{savingVersion ? "Saving…" : "Save version"}</Button>
           </CardHeader>
           <CardContent className="space-y-2">
             {versionLoading && <p className="py-3 text-center text-xs text-muted-foreground">Loading saved version…</p>}

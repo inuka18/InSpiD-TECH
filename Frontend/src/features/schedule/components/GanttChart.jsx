@@ -662,7 +662,9 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const flatRows = [];
   let taskNum = 1;
   const dateOrderedPhases = [...visiblePhases].sort((a, b) => new Date(a.start) - new Date(b.start));
-  const dateOrderedMilestones = [...milestones].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.name).localeCompare(String(b.name)));
+  const dateOrderedMilestones = milestones
+    .filter((item) => new Date(item.date) >= rangeStart && new Date(item.date) <= rangeEnd)
+    .sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.name).localeCompare(String(b.name)));
   const requirementMilestones = new Map(dateOrderedMilestones.filter((item) => item.kind === "requirement").map((item) => [item.requirementId, item]));
   const lastPhaseByRequirement = new Map();
   dateOrderedPhases.forEach((phase) => phase.tasks.forEach((task) => { if (task.requirementId) lastPhaseByRequirement.set(task.requirementId, phase.id); }));
@@ -819,7 +821,7 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
           <span className="flex items-center gap-1"><i className="w-4 border-t-2 border-violet-600 dark:border-violet-400" />Predecessor to successor</span>
         </div>
         {canEditSchedule && <button type="button" onClick={() => { setMilestoneError(""); setMilestoneFormOpen((open) => !open); }} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm outline-none transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary" aria-expanded={milestoneFormOpen}>
-          <Diamond className="h-3.5 w-3.5 fill-white text-current" aria-hidden="true" /> Add milestone
+          <Diamond className="h-3.5 w-3.5 fill-none text-current" aria-hidden="true" /> Add milestone
         </button>}
         <button
           type="button"

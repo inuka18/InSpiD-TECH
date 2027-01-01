@@ -174,15 +174,22 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
   );
 }
 
-export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: providedProjectId }) {
+export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: providedProjectId, paginationKey = "default" }) {
   const { pushHistory, saveVersion, refreshSchedule, refreshToken, activeVersion } = useScheduleHistory();
   const { settings: workCalendar } = useWorkCalendar();
   const { role } = useRole();
   const canEdit = !activeVersion && (isPM ?? role === ROLES.PM);
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [owner, setOwner] = useState("all");
-  const [page, setPage] = useState(0);
+  const tableStateKey = `c3-task-table:${providedProjectId || tasks[0]?.projectId || "project"}:${paginationKey}`;
+  const readTableState = () => {
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(tableStateKey) || "{}");
+      return saved && typeof saved === "object" ? saved : {};
+    } catch { return {}; }
+  };
+  const [query, setQuery] = useState(() => readTableState().query ?? "");
+  const [status, setStatus] = useState(() => readTableState().status ?? "all");
+  const [owner, setOwner] = useState(() => readTableState().owner ?? "all");
+  const [page, setPage] = useState(() => Math.max(0, Number(readTableState().page) || 0));
   const [revision, setRevision] = useState(0);
   const [durationDrafts, setDurationDrafts] = useState({});
   const [editingTask, setEditingTask] = useState(null);
@@ -280,24 +287,18 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
   const pageCount = Math.max(1, Math.ceil(filteredTasks.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
+  useEffect(() => {
+    try { window.sessionStorage.setItem(tableStateKey, JSON.stringify({ query, status, owner, page })); } catch { /* session storage can be unavailable */ }
+  }, [tableStateKey, query, status, owner, page]);
+  useEffect(() => {
+    if (page >= pageCount) setPage(pageCount - 1);
+  }, [page, pageCount]);
   const visibleTasks = filteredTasks.slice(
     currentPage * pageSize,
     (currentPage + 1) * pageSize
   );
   const resetPage = () => setPage(0);
 
-  const datesForAssignedTeam = (task, assigneeIds, assigneeId = null) => {
-    const uniqueAssigneeIds = new Set((assigneeIds ?? []).filter(Boolean));
-    if (assigneeId) uniqueAssigneeIds.add(assigneeId);
-    const parallelPeople = Math.max(1, uniqueAssigneeIds.size);
-    const effortMinutes = getTaskRemainingEffortMinutes(task, workCalendar);
-    const scheduledMinutes = Math.ceil(effortMinutes / parallelPeople);
-    const start = normalizeWorkingStart(new Date(task.start), workCalendar);
-    return {
-      start: start.toISOString(),
-      end: addWorkingMinutes(start, scheduledMinutes, workCalendar).toISOString(),
-    };
-  };
 
   const relevantPeople = (task) => {
     const assignedRole = taskAssigneeIds(task)
@@ -312,9 +313,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       : team;
   };
   const updateTask = async (task, update, label) => {
-    const effectiveUpdate = update.assigneeIds !== undefined
-      ? { ...update, ...datesForAssignedTeam(task, update.assigneeIds, update.assigneeId ?? null) }
-      : update;
+    const effectiveUpdate = update;
     const previous = {
       name: task.name,
       requirementId: task.requirementId ?? null,
@@ -709,10 +708,9 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         previous.assigneeIds.every((id) => assigneeIds.includes(id))
       ) continue;
 
-      const dates = datesForAssignedTeam(task, assigneeIds, assigneeIds[0] ?? null);
-      await updateScheduleTask(projectId, task.id, { assigneeIds, ...dates });
+      await updateScheduleTask(projectId, task.id, { assigneeIds });
 
-      changes.push({ task, previous, assigneeIds, dates });
+      changes.push({ task, previous, assigneeIds });
 
       const effortPerPerson = Math.ceil(effort / assigned.length);
 
@@ -726,10 +724,9 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
     if (!changes.length) return;
 
-    changes.forEach(({ task, assigneeIds, dates }) => {
+    changes.forEach(({ task, assigneeIds }) => {
       task.assigneeIds = assigneeIds;
       task.assigneeId = assigneeIds[0] ?? null;
-      Object.assign(task, dates);
     });
 
     pushHistory(

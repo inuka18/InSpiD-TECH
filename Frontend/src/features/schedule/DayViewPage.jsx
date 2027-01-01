@@ -58,6 +58,9 @@ export function DayViewPage() {
   const tasks = useMemo(() => flattenTasks(phases), [phases]);
   const { start: projectStart, end: projectEnd } = getProjectDateRange(tasks, activeProject, workCalendar);
   const lastProjectDay = projectEnd ? new Date(projectEnd.getFullYear(), projectEnd.getMonth(), projectEnd.getDate()) : null;
+  const viewDateKey = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, "0")}-${String(viewDate.getDate()).padStart(2, "0")}`;
+  const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === viewDateKey);
+  const isNonWorkingDay = !workCalendar.workdays.includes(viewDate.getDay()) || Boolean(specialHoliday);
   useEffect(() => {
     if (loading) return;
     setViewDate(new Date(TODAY));
@@ -88,8 +91,8 @@ export function DayViewPage() {
   }, [searchParams, projectStart?.getTime(), lastProjectDay?.getTime(), loading]);
 
   const dayTasks = useMemo(
-    () => tasks.filter((t) => isTaskActiveOn(t, viewDate)),
-    [tasks, viewDate, workCalendar]
+    () => isNonWorkingDay ? [] : tasks.filter((t) => isTaskActiveOn(t, viewDate)),
+    [tasks, viewDate, workCalendar, isNonWorkingDay]
   );
   const dayMilestones = useMemo(() => milestones.filter((milestone) => isSameDay(milestone.date, viewDate)), [milestones, viewDate]);
   const hasOverdueMilestone = dayMilestones.some((milestone) => !milestone.completed && startOfDay(milestone.date) < startOfDay(TODAY));
@@ -98,14 +101,12 @@ export function DayViewPage() {
     : dayMilestones.length > 0 && dayMilestones.every((milestone) => milestone.completed)
       ? "fill-emerald-400 text-emerald-700 dark:text-emerald-400"
       : "fill-amber-400 text-amber-700 dark:text-amber-400";
-  const viewDateKey = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, "0")}-${String(viewDate.getDate()).padStart(2, "0")}`;
   useEffect(() => {
     setMilestoneNoticeOpen(dayMilestones.length > 0);
     if (!dayMilestones.length) return undefined;
     const timer = window.setTimeout(() => setMilestoneNoticeOpen(false), 8000);
     return () => window.clearTimeout(timer);
   }, [viewDateKey, dayMilestones]);
-  const specialHoliday = (workCalendar.specialHolidays ?? []).find((holiday) => String(holiday.date).slice(0, 10) === viewDateKey);
   const delayedTasks = dayTasks.filter(isAtRisk);
   const peopleCount = new Set(dayTasks.flatMap(taskAssigneeIds)).size;
   const offToday = capacity.filter(
@@ -152,6 +153,20 @@ export function DayViewPage() {
         </CardHeader>
       </Card>
 
+      {isNonWorkingDay ? (
+        <Card role="status" className="border-amber-300 bg-amber-50/80 dark:border-amber-800 dark:bg-amber-950/20">
+          <CardContent className="flex items-start gap-3 py-6">
+            <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
+            <div>
+              <h3 className="font-semibold text-foreground">{specialHoliday ? "Holiday" : "Non-working day"}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {specialHoliday ? `${specialHoliday.name} · no tasks are scheduled for this day.` : "This day is outside the project working calendar. No tasks are scheduled."}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+      <>
       <ScheduleStatRow tasks={dayTasks} delayedCount={delayedTasks.length} peopleCount={peopleCount} />
 
       {milestoneNoticeOpen && dayMilestones.length > 0 && <aside role="status" aria-live="polite" className="fixed right-4 top-20 z-[70] w-[min(92vw,26rem)] overflow-hidden rounded-xl border border-primary/20 border-l-4 border-l-primary bg-card shadow-xl animate-slide-up">
@@ -196,7 +211,7 @@ export function DayViewPage() {
       />
       </div>
 
-      <TaskAssignmentList tasks={dayTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} />
+      <TaskAssignmentList tasks={dayTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} paginationKey="day" />
 
       <Card className="hidden">
         <CardHeader>
@@ -288,6 +303,8 @@ export function DayViewPage() {
           )}
         </CardContent>
       </Card>
+      </>
+      )}
 
       <VarianceDrillDownModal
         task={selectedTask?._causeList ? null : selectedTask}
