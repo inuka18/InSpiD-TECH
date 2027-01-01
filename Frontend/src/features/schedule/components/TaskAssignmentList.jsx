@@ -183,6 +183,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
   const [status, setStatus] = useState("all");
   const [owner, setOwner] = useState("all");
   const [page, setPage] = useState(0);
+  const [editedTaskId, setEditedTaskId] = useState(null);
   const [revision, setRevision] = useState(0);
   const [durationDrafts, setDurationDrafts] = useState({});
   const [editingTask, setEditingTask] = useState(null);
@@ -284,6 +285,12 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
     currentPage * pageSize,
     (currentPage + 1) * pageSize
   );
+  useEffect(() => {
+    if (!editedTaskId) return;
+    const editedIndex = filteredTasks.findIndex((task) => task.id === editedTaskId);
+    if (editedIndex >= 0) setPage(Math.floor(editedIndex / pageSize));
+    setEditedTaskId(null);
+  }, [editedTaskId, filteredTasks, pageSize]);
   const resetPage = () => setPage(0);
 
   const datesForAssignedTeam = (task, assigneeIds, assigneeId = null) => {
@@ -312,6 +319,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       : team;
   };
   const updateTask = async (task, update, label) => {
+    setEditedTaskId(task.id);
     const effectiveUpdate = update.assigneeIds !== undefined
       ? { ...update, ...datesForAssignedTeam(task, update.assigneeIds, update.assigneeId ?? null) }
       : update;

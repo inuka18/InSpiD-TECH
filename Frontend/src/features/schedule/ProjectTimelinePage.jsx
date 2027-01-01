@@ -51,9 +51,11 @@ export function ProjectTimelinePage() {
     const phaseTasks = phases.flatMap((phase) => phase.tasks ?? []);
     const starts = [...phases.map((p) => new Date(p.start)), ...phaseTasks.map((task) => new Date(task.start))];
     const ends = [...phases.map((p) => new Date(p.end)), ...phaseTasks.map((task) => new Date(task.end))];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     return {
-      rangeStart: new Date(Math.min(...starts)),
-      rangeEnd: new Date(Math.max(...ends)),
+      rangeStart: new Date(Math.min(today.getTime(), ...starts.map((date) => date.getTime()))),
+      rangeEnd: new Date(Math.max(today.getTime(), ...ends.map((date) => date.getTime()))),
     };
   }, [phases, settings]);
 

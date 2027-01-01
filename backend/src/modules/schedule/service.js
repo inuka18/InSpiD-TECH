@@ -380,6 +380,8 @@ async function importTasks(projectId, tasks) {
 async function updateTask(projectId, taskId, body, actor) {
   const task = await ScheduleTask.findOne({ projectId, taskId });
   if (!task) throw new AppError(404, 'NOT_FOUND', `Task ${taskId} not found`);
+  const previousStart = task.start;
+  const previousEnd = task.end;
 
   if (actor.role !== 'PM') {
     if (!task.assigneeIds.some((id) => String(id) === actor.id)) {
@@ -455,6 +457,11 @@ async function updateTask(projectId, taskId, body, actor) {
   }
 
   await task.save();
+  const datesChanged = body.start !== undefined || body.end !== undefined;
+  if (datesChanged && task.status !== 'done'
+    && (task.start.getTime() !== previousStart.getTime() || task.end.getTime() !== previousEnd.getTime())) {
+    await propagateDependencies(projectId, [taskId], await getSettings(projectId));
+  }
   return apiTask(task.toObject(), await getTitles(projectId));
 }
 
