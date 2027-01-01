@@ -9,7 +9,6 @@ const { ScheduleLeave } = require('./models/ScheduleLeave');
 const { ScheduleApprovalHistory } = require('./models/ScheduleApprovalHistory');
 const { ScheduleMilestone } = require('./models/ScheduleMilestone');
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_SETTINGS = { workdays: [1, 2, 3, 4, 5], hoursPerDay: 8, startHour: 9, sprintDays: 10, firstSprintNumber: 1 };
 const dateOf = (value) => new Date(value);
 const startOfDay = (value) => { const date = dateOf(value); date.setHours(0, 0, 0, 0); return date; };
@@ -40,6 +39,7 @@ function apiTask(task, requirementTitles = new Map()) {
     durationMinutes: approvedDurationMinutes(task),
     estimatedEffortHours: approvedDurationMinutes(task) / 60,
     remainingDurationMinutes: remainingMinutes(task),
+    effectiveDurationMinutes: Math.max(1, Math.ceil(approvedDurationMinutes(task) / Math.max(1, task.assigneeIds?.length ?? 0))),
     status: task.status,
     progress: task.progress,
     assigneeId: assigneeIds[0] ?? null,
@@ -110,14 +110,24 @@ function topologicalTasks(tasks, extraDependencies = new Map()) {
 }
 
 function sprintWindow(anchor, number, settings) {
-  const offset = (number - settings.firstSprintNumber) * settings.sprintDays;
-  const start = new Date(startOfDay(anchor).getTime() + offset * DAY_MS);
-  const end = new Date(start.getTime() + (settings.sprintDays - 1) * DAY_MS);
-  let workdays = 0;
-  for (let day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) {
-    if (settings.workdays.includes(day.getDay()) && !isSpecialHoliday(day, settings)) workdays += 1;
-  }
-  return { start, end: endOfDay(end), capacityMinutes: workdays * settings.hoursPerDay * 60 };
+  const workingDay = (date) => settings.workdays.includes(date.getDay()) && !isSpecialHoliday(date, settings);
+  const moveWorkingDays = (value, count) => {
+    const date = startOfDay(value);
+    let remaining = Math.abs(count);
+    const direction = count < 0 ? -1 : 1;
+    while (!workingDay(date)) date.setDate(date.getDate() + direction);
+    while (remaining > 0) {
+      date.setDate(date.getDate() + direction);
+      if (workingDay(date)) remaining -= 1;
+    }
+    return date;
+  };
+  const start = moveWorkingDays(anchor, (number - settings.firstSprintNumber) * settings.sprintDays);
+  const end = moveWorkingDays(start, Math.max(0, settings.sprintDays - 1));
+  start.setHours(settings.startHour ?? 9, 0, 0, 0);
+  let workingDays = 0;
+  for (let day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) if (workingDay(day)) workingDays += 1;
+  return { start, end: endOfDay(end), workingDays, capacityMinutes: workingDays * settings.hoursPerDay * 60 };
 }
 
 function normalizeWorkingStart(value, settings) {
@@ -181,6 +191,24 @@ function subtractWorkingMinutes(value, minutes, settings) {
     cursor.setHours((settings.startHour ?? 9) + settings.hoursPerDay, 0, 0, 0);
   }
   return cursor;
+}
+
+function workingMinutesBetween(startValue, endValue, settings) {
+  const start = dateOf(startValue);
+  const end = dateOf(endValue);
+  if (start.getTime() === end.getTime()) return 0;
+  const direction = end > start ? 1 : -1;
+  const lower = direction > 0 ? start : end;
+  const upper = direction > 0 ? end : start;
+  let total = 0;
+  for (let day = startOfDay(lower); day <= upper; day.setDate(day.getDate() + 1)) {
+    if (!settings.workdays.includes(day.getDay()) || isSpecialHoliday(day, settings)) continue;
+    const open = new Date(day);
+    open.setHours(settings.startHour ?? 9, 0, 0, 0);
+    const close = new Date(open.getTime() + settings.hoursPerDay * 60 * 60 * 1000);
+    total += Math.max(0, Math.min(upper.getTime(), close.getTime()) - Math.max(lower.getTime(), open.getTime())) / 60000;
+  }
+  return Math.round(total) * direction;
 }
 
 function roleStage(task) {
@@ -380,8 +408,11 @@ async function importTasks(projectId, tasks) {
 async function updateTask(projectId, taskId, body, actor) {
   const task = await ScheduleTask.findOne({ projectId, taskId });
   if (!task) throw new AppError(404, 'NOT_FOUND', `Task ${taskId} not found`);
-  const previousStart = task.start;
   const previousEnd = task.end;
+  const completedNow = body.status === 'done' && task.status !== 'done';
+  let assignmentDurationDeltaMinutes = 0;
+  const assignmentChanged = body.assigneeIds !== undefined
+    && JSON.stringify([...new Set(body.assigneeIds.map(String))].sort()) !== JSON.stringify([...new Set(task.assigneeIds.map(String))].sort());
 
   if (actor.role !== 'PM') {
     if (!task.assigneeIds.some((id) => String(id) === actor.id)) {
@@ -410,6 +441,29 @@ async function updateTask(projectId, taskId, body, actor) {
   }
 
   await validateLinks(projectId, body, taskId);
+
+  if (body.dependencies !== undefined || body.dependencyLinks !== undefined) {
+    const proposedTasks = (await getTasks(projectId)).map((item) => item.taskId === taskId
+      ? { ...item, dependencies: body.dependencies ?? body.dependencyLinks.map((link) => link.predecessorTaskId) }
+      : item);
+    topologicalTasks(proposedTasks);
+  }
+
+  // Preserve an immutable schedule snapshot before adaptive assignment changes.
+  if (assignmentChanged) {
+    await saveVersion(projectId, `Before resource change (${taskId})`, actor);
+    if (task.status !== 'done') {
+      const capacity = Math.max(1, new Set(body.assigneeIds.map(String)).size);
+      const effectiveMinutes = Math.max(1, Math.ceil(approvedDurationMinutes(task) * (100 - task.progress) / 100 / capacity));
+      const previousEffectiveMinutes = Math.max(1, Math.ceil(remainingMinutes(task) / Math.max(1, task.assigneeIds.length)));
+      assignmentDurationDeltaMinutes = effectiveMinutes - previousEffectiveMinutes;
+      const settings = await getSettings(projectId);
+      const start = normalizeWorkingStart(task.start, settings);
+      const end = addWorkingMinutes(start, effectiveMinutes, settings);
+      body.start = start;
+      body.end = end;
+    }
+  }
 
   const taskContentFields = [
     'requirementId',
@@ -458,11 +512,47 @@ async function updateTask(projectId, taskId, body, actor) {
 
   await task.save();
   const datesChanged = body.start !== undefined || body.end !== undefined;
-  if (datesChanged && task.status !== 'done'
-    && (task.start.getTime() !== previousStart.getTime() || task.end.getTime() !== previousEnd.getTime())) {
-    await propagateDependencies(projectId, [taskId], await getSettings(projectId));
+  const shouldShiftFollowing = completedNow || (assignmentChanged && assignmentDurationDeltaMinutes !== 0);
+  const shiftedTaskIds = shouldShiftFollowing && (completedNow || task.status !== 'done')
+    ? await shiftOpenTasksAfter(projectId, previousEnd, task.end, taskId, await getSettings(projectId))
+    : [];
+  if ((datesChanged && task.status !== 'done') || completedNow) {
+    await propagateDependencies(projectId, [taskId, ...shiftedTaskIds], await getSettings(projectId));
+  }
+  if (assignmentChanged || completedNow) {
+    await listMilestones(projectId);
+    if (assignmentChanged) await saveVersion(projectId, `After resource change (${taskId})`, actor);
   }
   return apiTask(task.toObject(), await getTitles(projectId));
+}
+
+// Reflow later open work from the next available working time while leaving
+// completed work and the original baseline untouched. Explicit dependencies
+// are reconciled immediately afterwards by propagateDependencies.
+async function shiftOpenTasksAfter(projectId, previousEnd, updatedEnd, changedTaskId, settings) {
+  const tasks = await getTasks(projectId);
+  const followingTasks = tasks
+    .filter((task) => task.taskId !== changedTaskId && task.status !== 'done' && dateOf(task.start) >= dateOf(previousEnd))
+    .sort((a, b) => dateOf(a.start) - dateOf(b.start));
+  if (!followingTasks.length) return [];
+  const nextStart = normalizeWorkingStart(updatedEnd, settings);
+  const deltaMinutes = workingMinutesBetween(followingTasks[0].start, nextStart, settings);
+  if (!deltaMinutes) return [];
+  const writes = [];
+  const shiftedIds = [];
+  for (const task of followingTasks) {
+    const start = deltaMinutes > 0
+      ? addWorkingMinutes(task.start, deltaMinutes, settings)
+      : subtractWorkingMinutes(task.start, Math.abs(deltaMinutes), settings);
+    const duration = Math.max(1, Math.ceil(remainingMinutes(task) / Math.max(1, task.assigneeIds?.length ?? 0)));
+    const end = addWorkingMinutes(start, duration, settings);
+    if (start.getTime() === dateOf(task.start).getTime() && end.getTime() === dateOf(task.end).getTime()) continue;
+    if (task.milestone) writes.push({ updateOne: { filter: { projectId, taskId: task.taskId, status: { $ne: 'done' } }, update: { $push: { milestoneDateHistory: { date: task.end, recordedAt: new Date() } } } } });
+    writes.push({ updateOne: { filter: { projectId, taskId: task.taskId, status: { $ne: 'done' } }, update: { $set: { start, end } } } });
+    shiftedIds.push(task.taskId);
+  }
+  if (writes.length) await ScheduleTask.bulkWrite(writes);
+  return shiftedIds;
 }
 
 async function deleteTask(projectId, taskId) {
@@ -654,11 +744,18 @@ async function propagateDependencies(projectId, changedTaskIds, settings) {
   const writes = [];
   for (const task of ordered) {
     if (task.status === 'done' || !task.dependencies.some((id) => changed.has(id))) continue;
-    const predecessors = task.dependencies.map((id) => byId.get(id)).filter(Boolean);
-    const latestFinish = new Date(Math.max(...predecessors.map((item) => dateOf(item.end).getTime())));
-    if (dateOf(task.start) >= latestFinish) continue;
-    const start = normalizeWorkingStart(latestFinish, settings);
-    const end = addWorkingMinutes(start, remainingMinutes(task), settings);
+    const links = normalizedDependencyLinks(task.dependencies, task.dependencyLinks);
+    const predecessors = links.map((link) => ({ link, task: byId.get(link.predecessorTaskId) })).filter(({ task: predecessor }) => predecessor);
+    const duration = Math.max(1, Math.ceil(remainingMinutes(task) / Math.max(1, task.assigneeIds?.length ?? 0)));
+    const bounds = predecessors.map(({ link, task: predecessor }) => {
+      if (link.type === 'SS') return dateOf(predecessor.start);
+      if (link.type === 'FF') return subtractWorkingMinutes(predecessor.end, duration, settings);
+      if (link.type === 'SF') return subtractWorkingMinutes(predecessor.start, duration, settings);
+      return dateOf(predecessor.end);
+    });
+    const start = normalizeWorkingStart(new Date(Math.max(...bounds.map((date) => date.getTime()))), settings);
+    const end = addWorkingMinutes(start, duration, settings);
+    if (start.getTime() === dateOf(task.start).getTime() && end.getTime() === dateOf(task.end).getTime()) continue;
     if (task.milestone && dateOf(end).getTime() !== dateOf(task.end).getTime()) {
       task.milestoneDateHistory = [...(task.milestoneDateHistory ?? []), { date: task.end, recordedAt: new Date() }];
       writes.push({ updateOne: { filter: { projectId, taskId: task.taskId, status: { $ne: 'done' } }, update: { $push: { milestoneDateHistory: { date: task.end, recordedAt: new Date() } } } } });

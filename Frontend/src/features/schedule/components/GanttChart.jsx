@@ -662,7 +662,9 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
   const flatRows = [];
   let taskNum = 1;
   const dateOrderedPhases = [...visiblePhases].sort((a, b) => new Date(a.start) - new Date(b.start));
-  const dateOrderedMilestones = [...milestones].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.name).localeCompare(String(b.name)));
+  const dateOrderedMilestones = milestones
+    .filter((item) => new Date(item.date) >= rangeStart && new Date(item.date) <= rangeEnd)
+    .sort((a, b) => new Date(a.date) - new Date(b.date) || String(a.name).localeCompare(String(b.name)));
   const requirementMilestones = new Map(dateOrderedMilestones.filter((item) => item.kind === "requirement").map((item) => [item.requirementId, item]));
   const lastPhaseByRequirement = new Map();
   dateOrderedPhases.forEach((phase) => phase.tasks.forEach((task) => { if (task.requirementId) lastPhaseByRequirement.set(task.requirementId, phase.id); }));

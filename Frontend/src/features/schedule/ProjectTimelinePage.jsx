@@ -136,7 +136,7 @@ export function ProjectTimelinePage() {
         </div>
       )}
 
-      {allTasks.length > 0 && <TaskAssignmentList tasks={allTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} />}
+      {allTasks.length > 0 && <TaskAssignmentList tasks={allTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} paginationKey="project" />}
 
       <VarianceDrillDownModal
         task={selectedTask?._causeList ? null : selectedTask}

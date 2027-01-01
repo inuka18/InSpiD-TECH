@@ -27,7 +27,7 @@ function ScheduleLayoutInner() {
   const { role } = useRole();
   const isPM = role === ROLES.PM;
   const { pathname } = useLocation();
-  const { undo, canUndo, lastLabel, refreshToken, activeVersion, toggleVersionView } = useScheduleHistory();
+  const { undo, canUndo, lastLabel, activeVersion, toggleVersionView } = useScheduleHistory();
   const [calendarView, setCalendarView] = useState(false);
   const [plannerOpen, setPlannerOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
@@ -113,19 +113,9 @@ function ScheduleLayoutInner() {
             <CalendarView projectId={activeProject?.id} project={activeProject} onOpenDay={() => setCalendarView(false)} />
           ) : (
             // Outlet context does not auto-forward through nested layouts,
-            // pass the active project and the Insights drawer's open/close
-            // along explicitly so Day/Week/Sprint/Project Timeline pages
-            // can read them via useScheduleView(). Insights' content is
-            // page-specific (Week/Sprint each render their own), but its
-            // open/close state lives here so it can stay mutually
-            // available across tabs. Keying on refreshToken forces a
-            // fresh read of the underlying (possibly just-undone) data
-            // even when Undo is pressed from a different tab than the one
-            // that made the mutation.
-            <Outlet
-              key={refreshToken}
-              context={{ project: activeProject, insightsOpen, openInsights, closeInsights: () => setInsightsOpen(false) }}
-            />
+            // Child schedule hooks subscribe to refreshToken themselves.
+            // Keep the route mounted so refreshes preserve table pagination.
+            <Outlet context={{ project: activeProject, insightsOpen, openInsights, closeInsights: () => setInsightsOpen(false) }} />
           )}
         </div>
 
