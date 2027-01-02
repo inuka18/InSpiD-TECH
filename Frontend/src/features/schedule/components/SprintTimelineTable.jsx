@@ -7,6 +7,7 @@ import { useWorkCalendar } from "../context/WorkCalendarContext";
 import { buildProjectSprints } from "../lib/projectSprints";
 
 function HealthBadge({ health }) {
+  if (health === "empty") return <span className="text-[10px] font-medium text-muted-foreground">No tasks</span>;
   if (health === "on-track") return (
     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
       <CheckCircle2 className="h-2.5 w-2.5" />On Track
@@ -29,8 +30,8 @@ export function SprintTimelineTable({ tasks = [], activeSprint }) {
   const sprints = useMemo(() => buildProjectSprints(tasks, activeSprint, settings).map((sprint) => {
     const delayedTasks = sprint.tasks.filter(isAtRisk);
     const onTrackTasks = sprint.tasks.filter((task) => !isAtRisk(task));
-    const actualEnd = new Date(Math.max(...sprint.tasks.map((task) => new Date(task.end).getTime())));
-    const sprintVariance = daysBetween(sprint.end, actualEnd);
+    const actualEnd = sprint.tasks.length ? new Date(Math.max(...sprint.tasks.map((task) => new Date(task.end).getTime()))) : null;
+    const sprintVariance = actualEnd ? daysBetween(sprint.end, actualEnd) : null;
     return {
       ...sprint,
       actualEnd,
@@ -39,10 +40,10 @@ export function SprintTimelineTable({ tasks = [], activeSprint }) {
       onTrack: onTrackTasks.length,
       delayed: delayedTasks.length,
       totalSlip: delayedTasks.reduce((sum, task) => sum + Math.max(0, varianceDays(task)), 0),
-      health: delayedTasks.length === 0
+      health: sprint.tasks.length === 0 ? "empty" : delayedTasks.length === 0
         ? "on-track"
         : delayedTasks.length <= Math.ceil(sprint.tasks.length / 3) ? "at-risk" : "delayed",
-      avgProgress: Math.round(sprint.tasks.reduce((sum, task) => sum + (task.progress || 0), 0) / sprint.tasks.length),
+      avgProgress: sprint.tasks.length ? Math.round(sprint.tasks.reduce((sum, task) => sum + (task.progress || 0), 0) / sprint.tasks.length) : 0,
     };
   }), [tasks, activeSprint, settings]);
 
@@ -125,7 +126,7 @@ export function SprintTimelineTable({ tasks = [], activeSprint }) {
                     </td>
                     {/* Actual end */}
                     <td className={cn("border-b border-border/40 px-3 py-2.5 whitespace-nowrap font-semibold", sprint.sprintVariance > 0 ? "text-red-600 dark:text-red-400" : "text-foreground")}>
-                      {formatShortDate(sprint.actualEnd)}
+              {sprint.actualEnd ? formatShortDate(sprint.actualEnd) : "—"}
                     </td>
                     {/* Tasks */}
                     <td className="border-b border-border/40 px-3 py-2.5 text-center font-medium text-foreground">
@@ -148,11 +149,11 @@ export function SprintTimelineTable({ tasks = [], activeSprint }) {
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
                           <div
-                            className={cn("h-full rounded-full", sprint.health === "on-track" ? "bg-emerald-500" : sprint.health === "at-risk" ? "bg-amber-500" : "bg-red-500")}
+                            className={cn("h-full rounded-full", sprint.health === "on-track" ? "bg-emerald-500" : sprint.health === "at-risk" ? "bg-amber-500" : sprint.health === "delayed" ? "bg-red-500" : "bg-muted-foreground/30")}
                             style={{ width: `${sprint.avgProgress}%` }}
                           />
                         </div>
-                        <span className="text-muted-foreground">{sprint.avgProgress}%</span>
+                        <span className="text-muted-foreground">{sprint.total ? `${sprint.avgProgress}%` : "—"}</span>
                       </div>
                     </td>
                     {/* Health */}

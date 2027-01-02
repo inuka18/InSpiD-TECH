@@ -79,6 +79,11 @@ const leaveBody = z.object({
   leaveDate: isoDate,
   leaveType: z.enum(['full-day', 'half-day', 'custom']),
   customHours: z.number().min(0.5).max(24).optional(),
+  taskActions: z.array(z.object({
+    taskId: z.string().trim().min(1).max(80),
+    action: z.enum(['reassign', 'reschedule']),
+    replacementMemberId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
+  })).optional(),
 });
 const approvalBody = z.object({
   decision: z.enum(['approved', 'rejected']).optional(),
@@ -88,6 +93,6 @@ const durationApprovalBody = approvalBody.extend({
   approvedEstimateMinutes: z.number().int().min(1).max(1000000).optional(),
 });
 const createMilestoneBody = z.object({ name: z.string().trim().min(1).max(160), date: isoDate });
-const updateMilestoneBody = z.object({ date: isoDate });
+const updateMilestoneBody = z.object({ date: isoDate.optional(), completed: z.boolean().optional() }).refine((body) => body.date !== undefined || body.completed !== undefined, 'At least one milestone field is required');
 
 module.exports = { projectParams, taskParams, milestoneParams, versionParams, createMilestoneBody, updateMilestoneBody, createTaskBody, importTasksBody, updateTaskBody, settingsBody, saveVersionBody, leaveBody, approvalBody, durationApprovalBody };

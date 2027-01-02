@@ -148,8 +148,37 @@ export function calculateRequirementSprintPlan(phases, settings, projectStart, f
   const sprintBase = Math.max(1, Number(firstSprintNumber) || 1);
   const updates = [];
   const lockedTasks = tasks.filter((task) => isScheduleItemLocked(task, phaseByTaskId.get(task.id)));
+  const occupiedLockedSprints = new Set((settings.completedSprints ?? []).map((sprint) => Number(sprint.number)).filter((number) => Number.isInteger(number) && number > 0));
+  lockedTasks.forEach((task) => {
+    const sprintNumber = task.status === "done" ? task.sprintNumber ?? task.plannedSprintNumber : task.plannedSprintNumber ?? task.sprintNumber;
+    if (Number.isInteger(sprintNumber) && sprintNumber > 0) occupiedLockedSprints.add(sprintNumber);
+  });
+  const previousOpenSprintNumbers = [...new Set(tasks
+    .filter((task) => !isScheduleItemLocked(task, phaseByTaskId.get(task.id)))
+    .map((task) => task.plannedSprintNumber)
+    .filter((number) => Number.isInteger(number) && number > 0))].sort((a, b) => a - b);
+  const compactedSprintByPreviousNumber = new Map();
+  let nextCompactSprint = Math.max(sprintBase, ...[...occupiedLockedSprints].map((number) => number + 1));
+  previousOpenSprintNumbers.forEach((previousSprint) => {
+    while (occupiedLockedSprints.has(nextCompactSprint)) nextCompactSprint += 1;
+    compactedSprintByPreviousNumber.set(previousSprint, nextCompactSprint);
+    nextCompactSprint += 1;
+  });
+  const compactedRequirementIds = new Set();
+  const previousPlannedSprintByTask = new Map(tasks.map((task) => {
+    const previousSprint = task.plannedSprintNumber;
+    const compactedSprint = Number.isInteger(previousSprint) && previousSprint > 0
+      ? (isScheduleItemLocked(task, phaseByTaskId.get(task.id)) ? previousSprint : compactedSprintByPreviousNumber.get(previousSprint) ?? previousSprint)
+      : null;
+    if (compactedSprint !== null && compactedSprint !== previousSprint && task.requirementId) compactedRequirementIds.add(task.requirementId);
+    return [task.id, compactedSprint];
+  }));
   const scheduledEnds = new Map(lockedTasks.map((task) => [task.id, task.end]));
-  const plannedSprintByTask = new Map(lockedTasks.map((task) => [task.id, Number.isInteger(task.sprintNumber) ? task.sprintNumber : sprintBase]));
+  const plannedSprintByTask = new Map(tasks.flatMap((task) => {
+    if (isScheduleItemLocked(task, phaseByTaskId.get(task.id))) return [[task.id, Number.isInteger(task.sprintNumber) ? task.sprintNumber : previousPlannedSprintByTask.get(task.id) ?? sprintBase]];
+    const previousSprint = previousPlannedSprintByTask.get(task.id);
+    return previousSprint ? [[task.id, previousSprint]] : [];
+  }));
   const minutesBySprint = new Map();
   orderedTasks.forEach((task) => {
     if (isScheduleItemLocked(task, phaseByTaskId.get(task.id))) return;
@@ -169,7 +198,9 @@ export function calculateRequirementSprintPlan(phases, settings, projectStart, f
       : anchor;
     const dependencySprint = dependencyIds.reduce((latest, id) => Math.max(latest, plannedSprintByTask.get(id) ?? sprintBase), sprintBase);
 
-    let assignedSprint = dependencySprint;
+    // Existing sprint assignments are stable anchors. New capacity settings
+    // may push work later, but a replan will not pull it into an earlier sprint.
+    let assignedSprint = Math.max(dependencySprint, previousPlannedSprintByTask.get(task.id) ?? sprintBase);
     let assignedWindow;
     let start;
     let end;
@@ -208,6 +239,131 @@ export function calculateRequirementSprintPlan(phases, settings, projectStart, f
     scheduledEnds.set(task.id, end.toISOString());
   });
 
+  // The first pass preserves task-level dependency scheduling. If it spread a
+  // requirement across sprints, reschedule that requirement as one unit into
+  // the first later sprint with enough remaining capacity.
+  const deferredRequirements = new Set(compactedRequirementIds);
+  const overCapacityByRequirement = new Map();
+  const requirementUnits = [...groupsById.entries()]
+    .filter(([id]) => id !== "unlinked")
+    .map(([id, group]) => ({ id, group, dependencies: new Set() }));
+  const requirementUnitById = new Map(requirementUnits.map((unit) => [unit.id, unit]));
+  requirementUnits.forEach((unit) => unit.group.tasks.forEach((task) => dependencyIdsFor(task).forEach((dependencyId) => {
+    const predecessorRequirement = tasksById.get(dependencyId)?.requirementId;
+    if (predecessorRequirement && predecessorRequirement !== unit.id && requirementUnitById.has(predecessorRequirement)) unit.dependencies.add(predecessorRequirement);
+  })));
+  const orderedRequirementUnits = topologicalSort(requirementUnits, (unit) => unit.id, (unit) => [...unit.dependencies]);
+  orderedRequirementUnits.forEach(({ group, id: requirementId }) => {
+    const groupUpdates = updates.filter((update) => update.task.requirementId === requirementId);
+    if (!groupUpdates.length) return;
+    const currentSprints = [...new Set(groupUpdates.map((update) => update.plannedSprintNumber))];
+    const groupUpdateIds = new Set(groupUpdates.map((update) => update.task.id));
+    const previousGroupSprints = groupUpdates.map((update) => previousPlannedSprintByTask.get(update.task.id)).filter(Number.isInteger);
+    const previousGroupMinSprint = previousGroupSprints.length ? Math.min(...previousGroupSprints) : null;
+    const previousGroupMaxSprint = previousGroupSprints.length ? Math.max(...previousGroupSprints) : null;
+    const firstRequiredSprint = groupUpdates.reduce((latest, update) => Math.max(latest, ...dependencyIdsFor(update.task)
+      .filter((id) => !groupUpdateIds.has(id))
+      .map((id) => plannedSprintByTask.get(id) ?? sprintBase)), sprintBase);
+    if (currentSprints.length < 2) {
+      if ((!previousGroupSprints.length && currentSprints[0] > firstRequiredSprint)
+        || (previousGroupMaxSprint !== null && currentSprints[0] > previousGroupMaxSprint)) deferredRequirements.add(requirementId);
+      return;
+    }
+    const durationFor = (update) => Math.ceil(update.remainingDurationMinutes / assignedMemberCount(update.task));
+    const totalDuration = groupUpdates.reduce((sum, update) => sum + durationFor(update), 0);
+
+    groupUpdates.forEach((update) => {
+      const duration = durationFor(update);
+      minutesBySprint.set(update.plannedSprintNumber, Math.max(0, (minutesBySprint.get(update.plannedSprintNumber) ?? 0) - duration));
+    });
+
+    const groupTasksInOrder = orderedTasks.filter((task) => groupUpdateIds.has(task.id));
+    const groupFloorSprint = Math.max(firstRequiredSprint, previousGroupMaxSprint ?? sprintBase);
+    const firstCandidate = groupFloorSprint;
+    let placedInSprint = null;
+    let proposals = [];
+    for (let candidate = firstCandidate; candidate < firstCandidate + 500; candidate += 1) {
+      if ((settings.completedSprints ?? []).some((sprint) => Number(sprint.number) === candidate)) continue;
+      const window = sprintWindow(anchor, candidate, sprintDays, settings, sprintBase);
+      const used = minutesBySprint.get(candidate) ?? 0;
+      const oversizedRequirement = used === 0 && totalDuration > window.capacityMinutes;
+      if (used + totalDuration > window.capacityMinutes && !oversizedRequirement) continue;
+
+      const localEnds = new Map(scheduledEnds);
+      groupUpdateIds.forEach((id) => localEnds.delete(id));
+      const trial = [];
+      let outsideWindow = false;
+      for (const task of groupTasksInOrder) {
+        const update = groupUpdates.find((item) => item.task.id === task.id);
+        const dependencies = dependencyIdsFor(task);
+        const dependencySprint = dependencies.filter((id) => !groupUpdateIds.has(id)).reduce((latest, id) => Math.max(latest, plannedSprintByTask.get(id) ?? candidate), sprintBase);
+        if (dependencySprint > candidate) { outsideWindow = true; break; }
+        const dependencyFinishes = dependencies.map((id) => localEnds.get(id) ?? tasksById.get(id)?.end).filter(Boolean).map((date) => new Date(date));
+        const dependencyFinish = dependencyFinishes.length ? new Date(Math.max(...dependencyFinishes.map((date) => date.getTime()))) : anchor;
+        const earliestStart = dependencyFinish > window.start ? dependencyFinish : window.start;
+        const start = normalizeWorkingStart(earliestStart, settings);
+        const end = addWorkingMinutes(start, durationFor(update), settings);
+        const windowEnd = new Date(window.end);
+        windowEnd.setHours(23, 59, 59, 999);
+        if (start > windowEnd || (end > windowEnd && !oversizedRequirement)) { outsideWindow = true; break; }
+        trial.push({ update, start, end });
+        localEnds.set(task.id, end.toISOString());
+      }
+      if (outsideWindow) continue;
+      placedInSprint = candidate;
+      proposals = trial;
+      if (oversizedRequirement) overCapacityByRequirement.set(requirementId, totalDuration - window.capacityMinutes);
+      break;
+    }
+
+    if (placedInSprint === null) {
+      // Keep the first-pass plan if no valid sprint window could be found.
+      groupUpdates.forEach((update) => minutesBySprint.set(update.plannedSprintNumber, (minutesBySprint.get(update.plannedSprintNumber) ?? 0) + durationFor(update)));
+      deferredRequirements.add(requirementId);
+      return;
+    }
+    if ((!previousGroupSprints.length && placedInSprint > firstRequiredSprint)
+      || (previousGroupMaxSprint !== null && (placedInSprint > previousGroupMaxSprint || previousGroupMinSprint < previousGroupMaxSprint))) deferredRequirements.add(requirementId);
+    minutesBySprint.set(placedInSprint, (minutesBySprint.get(placedInSprint) ?? 0) + totalDuration);
+    proposals.forEach(({ update, start, end }) => {
+      update.start = start.toISOString();
+      update.end = end.toISOString();
+      update.plannedSprintNumber = placedInSprint;
+      update.overCapacity = overCapacityByRequirement.has(requirementId);
+      plannedSprintByTask.set(update.task.id, placedInSprint);
+      scheduledEnds.set(update.task.id, end.toISOString());
+    });
+  });
+
+  // Check the final preview against each active assignee's actual task dates.
+  // Capacity totals alone can miss two tasks booked at the same time for one person.
+  const resourceEntries = new Map();
+  const updateByTaskId = new Map(updates.map((update) => [update.task.id, update]));
+  tasks.filter((task) => task.status !== "done").forEach((task) => {
+    const update = updateByTaskId.get(task.id);
+    const start = new Date(update?.start ?? task.start);
+    const end = new Date(update?.end ?? task.end);
+    const sprintNumber = update?.plannedSprintNumber ?? task.plannedSprintNumber ?? task.sprintNumber;
+    if (!Number.isInteger(sprintNumber) || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return;
+    const assignees = new Set([...(task.assigneeIds ?? []), ...(task.assigneeId ? [task.assigneeId] : [])].filter(Boolean).map(String));
+    assignees.forEach((assigneeId) => {
+      const key = `${sprintNumber}:${assigneeId}`;
+      if (!resourceEntries.has(key)) resourceEntries.set(key, []);
+      resourceEntries.get(key).push({ task, start, end });
+    });
+  });
+  const resourceConflictRequirements = new Set();
+  resourceEntries.forEach((entries) => {
+    entries.sort((a, b) => a.start - b.start);
+    for (let left = 0; left < entries.length; left += 1) {
+      for (let right = left + 1; right < entries.length && entries[right].start < entries[left].end; right += 1) {
+        if (entries[right].end <= entries[left].start) continue;
+        if (entries[left].task.requirementId) resourceConflictRequirements.add(entries[left].task.requirementId);
+        if (entries[right].task.requirementId) resourceConflictRequirements.add(entries[right].task.requirementId);
+      }
+    }
+  });
+
   const requirements = groups.map((group) => {
     const requirementUpdates = updates.filter((update) => (update.task.requirementId || "unlinked") === group.id);
     const sprintNumbers = [...new Set(requirementUpdates.map((update) => update.plannedSprintNumber))].sort((a, b) => a - b);
@@ -226,7 +382,9 @@ export function calculateRequirementSprintPlan(phases, settings, projectStart, f
       remainingMinutes,
       start: plannedStart,
       end: plannedEnd,
-      overCapacityMinutes: requirementUpdates.filter((update) => update.overCapacity).reduce((sum, update) => sum + Math.max(0, update.plannedDurationMinutes - sprintWindow(anchor, update.plannedSprintNumber, sprintDays, settings, sprintBase).capacityMinutes), 0),
+      overCapacityMinutes: Math.max(overCapacityByRequirement.get(group.id) ?? 0, requirementUpdates.filter((update) => update.overCapacity).reduce((sum, update) => sum + Math.max(0, Math.ceil(update.plannedDurationMinutes / assignedMemberCount(update.task)) - sprintWindow(anchor, update.plannedSprintNumber, sprintDays, settings, sprintBase).capacityMinutes), 0)),
+      deferredToNextSprint: deferredRequirements.has(group.id),
+      resourceConflict: resourceConflictRequirements.has(group.id),
     };
   }).sort((a, b) => a.sprintNumber - b.sprintNumber || a.start - b.start);
 

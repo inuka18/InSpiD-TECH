@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { CalendarRange } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarRange, LoaderCircle } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { useSchedulePhases } from "../../../hooks/useSchedulePhases";
 import { useWorkCalendar } from "../context/WorkCalendarContext";
@@ -18,6 +18,8 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
   const [draftHours, setDraftHours] = useState(String(settings.hoursPerDay));
   const [sprintDays, setSprintDays] = useState(String(settings.sprintDays ?? 10));
   const [applyError, setApplyError] = useState(null);
+  const [applying, setApplying] = useState(false);
+  const applyLock = useRef(false);
 
   useEffect(() => {
     setDraftDays(settings.workdays);
@@ -37,7 +39,11 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
   );
 
   const apply = async () => {
+    if (applyLock.current) return;
+    applyLock.current = true;
+    setApplying(true);
     setApplyError(null);
+    try {
     const next = {
       ...settings,
       workdays: draftDays,
@@ -63,18 +69,29 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
 
     if (!saved) return;
 
+    let savedTaskCount = 0;
     try {
-      await Promise.all(updates.map(({ task, start, end, plannedSprintNumber }) =>
-        updateScheduleTask(projectId, task.id, { start, end, plannedSprintNumber })
-      ));
+      for (const { task, start, end, plannedSprintNumber } of updates) {
+        // Keep updates in dependency order; each backend patch propagates dates
+        // to successors, so parallel requests can overwrite the preview.
+        await updateScheduleTask(projectId, task.id, { start, end, plannedSprintNumber });
+        savedTaskCount += 1;
+      }
       refreshSchedule();
     } catch (error) {
-      setApplyError(error.message || "Could not save the planned task dates.");
+      const partialSave = savedTaskCount > 0 ? ` ${savedTaskCount} of ${updates.length} task updates were saved; review the refreshed schedule before retrying.` : "";
+      setApplyError(`${error.message || "Could not save the planned task dates."}${partialSave}`);
       refreshSchedule();
       return;
     }
 
     onClose();
+    } catch (error) {
+      setApplyError(error.message || "Could not apply the sprint plan.");
+    } finally {
+      applyLock.current = false;
+      setApplying(false);
+    }
   };
 
   return (
@@ -85,7 +102,7 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
       </div>
       <label className="mb-4 flex items-center justify-between gap-3 text-sm">
         Sprint length (working days)
-        <input aria-label="Sprint length in working days" type="number" min="1" max="60" value={sprintDays} onChange={(event) => setSprintDays(event.target.value)} className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm" />
+        <input aria-label="Sprint length in working days" type="number" min="1" max="60" value={sprintDays} disabled={applying} onChange={(event) => setSprintDays(event.target.value)} className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60" />
       </label>
       <div className="mb-3">
         <p className="mb-2 text-xs font-medium text-muted-foreground">Working days</p>
@@ -93,12 +110,12 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
           {WEEKDAYS.map((label, index) => {
             const day = (index + 1) % 7;
             const active = draftDays.includes(day);
-            return <button key={label} type="button" aria-pressed={active} onClick={() => setDraftDays((current) => active ? current.filter((value) => value !== day) : [...current, day].sort((a, b) => a - b))} className={`rounded-md border px-2 py-1.5 text-xs font-medium ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground"}`}>{label}</button>;
+            return <button key={label} type="button" aria-pressed={active} disabled={applying} onClick={() => setDraftDays((current) => active ? current.filter((value) => value !== day) : [...current, day].sort((a, b) => a - b))} className={`rounded-md border px-2 py-1.5 text-xs font-medium disabled:opacity-60 ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground"}`}>{label}</button>;
           })}
         </div>
       </div>
       <label className="mb-4 flex items-center justify-between gap-3 text-sm">Working hours per day
-        <input aria-label="Working hours per day" type="number" min="1" max="24" step="0.5" value={draftHours} onChange={(event) => setDraftHours(event.target.value)} className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm" />
+        <input aria-label="Working hours per day" type="number" min="1" max="24" step="0.5" value={draftHours} disabled={applying} onChange={(event) => setDraftHours(event.target.value)} className="h-9 w-24 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60" />
       </label>
       <div className="mb-4 rounded-lg border border-border bg-muted/20 p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -115,13 +132,18 @@ export function SprintPlanner({ projectId, projectStart, firstSprintNumber = 1, 
               <span className={requirement.overCapacityMinutes > 0 ? "text-[10px] font-medium text-amber-700" : "text-[10px] text-muted-foreground"}>
                 {requirement.overCapacityMinutes > 0 ? `${(requirement.overCapacityMinutes / 60).toFixed(1)}h over sprint capacity` : `${formatShortDate(requirement.start)} – ${formatShortDate(requirement.end)}`}
               </span>
+              {requirement.deferredToNextSprint && <span className="col-span-2 text-[10px] font-semibold text-amber-700">PM review: whole requirement moved to Sprint {requirement.sprintNumber}</span>}
+              {requirement.overCapacityMinutes > 0 && <span className="col-span-2 text-[10px] font-semibold text-amber-700">PM review: requirement exceeds one sprint’s capacity</span>}
+              {requirement.resourceConflict && <span className="col-span-2 text-[10px] font-semibold text-amber-700">PM review: one or more assignees have overlapping tasks</span>}
             </div>
           ))}
         </div>
       </div>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-        <Button size="sm" onClick={apply} disabled={phasesLoading || !draftDays.length || Number(draftHours) < 1 || Number(draftHours) > 24 || Number(sprintDays) < 1 || Number(sprintDays) > 60}>{phasesLoading ? "Loading schedule…" : "Apply & build schedule"}</Button>
+        <Button variant="ghost" size="sm" onClick={onClose} disabled={applying}>Cancel</Button>
+        <Button size="sm" onClick={apply} disabled={applying || phasesLoading || !draftDays.length || Number(draftHours) < 1 || Number(draftHours) > 24 || Number(sprintDays) < 1 || Number(sprintDays) > 60} aria-busy={applying}>
+          {applying ? <><LoaderCircle className="animate-spin" /> Applying schedule…</> : phasesLoading ? "Loading schedule…" : "Apply & build schedule"}
+        </Button>
       </div>
       {applyError && <p role="alert" className="mt-3 text-xs text-destructive">{applyError}</p>}
     </div>

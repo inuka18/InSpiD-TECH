@@ -4,7 +4,7 @@ import { Button } from "../../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
 import { formatShortDate } from "../lib/scheduleUtils";
 
-export function MilestoneHistoryDialog({ milestone, open, onOpenChange, canEdit = false, onSaveDate, onRemove }) {
+export function MilestoneHistoryDialog({ milestone, open, onOpenChange, canEdit = false, canEditStatus = false, onSaveDate, onRemove, onUpdateStatus }) {
   const [date, setDate] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,6 +42,7 @@ export function MilestoneHistoryDialog({ milestone, open, onOpenChange, canEdit 
         <div className="rounded-lg border border-border bg-muted/30 p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Current date</p>
           <p className="mt-1 flex items-center gap-2 text-sm font-medium"><CalendarDays className="h-4 w-4 text-primary" />{formatShortDate(milestone.date)}{milestone.completed ? " · Complete" : ""}</p>
+          {canEditStatus && <div className="mt-3 flex items-center justify-between border-t border-border pt-3"><span className="text-xs text-muted-foreground">Milestone status</span><Button size="sm" variant={milestone.completed ? "outline" : "default"} disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await onUpdateStatus?.(milestone, !milestone.completed); } catch (cause) { setError(cause.message || "Could not update milestone status."); } finally { setBusy(false); } }}>{milestone.completed ? "Reopen" : "Mark complete"}</Button></div>}
         </div>
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Previous dates</p>

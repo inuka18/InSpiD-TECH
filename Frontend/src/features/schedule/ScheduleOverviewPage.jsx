@@ -23,7 +23,7 @@ import { useGaps } from "../../hooks/useGaps";
 import { usePropagationRuns } from "../../hooks/usePropagationRuns";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { getSprintWindow } from "./lib/projectSprints";
-import { updateScheduleTask } from "../../services/schedulePhasesService";
+import { updateScheduleMilestone, updateScheduleTask } from "../../services/schedulePhasesService";
 import {
   flattenTasks,
   varianceDays,
@@ -79,6 +79,7 @@ export function ScheduleOverviewPage() {
   const [listDrill, setListDrill] = useState(null);
   const [toast, setToast]         = useState(null);
   const [savingVersion, setSavingVersion] = useState(false);
+  const [updatingMilestoneId, setUpdatingMilestoneId] = useState(null);
   const [, bump]                  = useState(0);
   const projectVersions = versions.filter((version) => version.projectId === activeProjectId);
 
@@ -398,9 +399,21 @@ export function ScheduleOverviewPage() {
       )}
 
       {/* MILESTONE TRACKER — ORIGINAL VS ACTUAL */}
-      {!loading && (
-        <MilestoneCompareTable tasks={tasks} milestones={milestones} />
-      )}
+      <MilestoneCompareTable tasks={loading ? [] : tasks} milestones={milestones} isPM={isPM} updatingMilestoneId={updatingMilestoneId} onUpdateMilestone={async (milestone, completed) => {
+          setUpdatingMilestoneId(milestone.milestoneId);
+          try {
+            // Include the existing date for compatibility with API instances still
+            // running the older validator, which requires `date` on every PATCH.
+            const saved = await updateScheduleMilestone(activeProjectId, milestone.milestoneId, { date: new Date(milestone.date).toISOString(), completed });
+            if (saved?.completed !== completed) throw new Error("The server did not save this milestone status. Restart or update the backend, then try again.");
+            refreshSchedule();
+            setToast(`${milestone.name} marked ${completed ? "complete" : "open"}.`);
+          } catch (error) {
+            setToast(typeof error?.message === "string" ? error.message : "Could not update milestone status.");
+          } finally {
+            setUpdatingMilestoneId(null);
+          }
+        }} />
 
       <VarianceDrillDownModal
         tasks={listDrill?.tasks}

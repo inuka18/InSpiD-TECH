@@ -10,13 +10,13 @@ import { useResourceCapacity } from "../../hooks/useResourceCapacity";
 import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { flattenTasks, formatShortDate, taskAssigneeIds } from "./lib/scheduleUtils";
 import { ResourceProfileModal } from "./components/ResourceProfileModal";
-import { applyLeavePlan, getLeaveLabel } from "./lib/leaveAutomation";
+import { getLeaveLabel } from "./lib/leaveAutomation";
 import { useScheduleHistory } from "./context/ScheduleHistoryContext";
 import { useRole, ROLES } from "../../context/RoleContext";
 import { useActiveProject } from "../../hooks/useActiveProject";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { ResourceAvatar } from "../../components/common/ResourceAvatar";
-import { api } from "../../lib/apiClient";
+import { applyScheduleLeave } from "../../services/schedulePhasesService";
 
 const SKILLS = {
   "Backend Developer": ["Node.js", "Express", "MongoDB", "AWS"], "Frontend Developer": ["React", "TypeScript", "JavaScript", "Accessibility"],
@@ -34,7 +34,8 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
   const activeProjectId = activeProject?.id;
   const { role, currentUser } = useRole();
   const isPM = role === ROLES.PM;
-  const { data: capacity, loading } = useResourceCapacity(activeProjectId);
+  const { refreshSchedule, refreshToken } = useScheduleHistory();
+  const { data: capacity, loading } = useResourceCapacity(activeProjectId, refreshToken);
   const { data: phases } = useSchedulePhases(activeProjectId);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
@@ -44,7 +45,6 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
   const [view, setView] = useState(initialView);
   const [selectedLeave, setSelectedLeave] = useState(null);
   const [, bump] = useState(0);
-  const { pushHistory } = useScheduleHistory();
   const { settings } = useWorkCalendar();
   const allTasks = useMemo(() => flattenTasks(phases), [phases]);
   const resourceRows = useMemo(() => {
@@ -80,34 +80,11 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
       leaveDate: payload.leaveDate.toISOString(),
       leaveType: payload.leaveType,
       ...(payload.leaveType === "custom" ? { customHours: payload.customHours } : {}),
+      ...(payload.taskActions ? { taskActions: payload.taskActions } : {}),
     };
-    const savedLeave = await api(`/projects/${encodeURIComponent(activeProjectId)}/schedule/leaves`, { method: "POST", body });
+    const savedLeave = await applyScheduleLeave(activeProjectId, body);
     Object.assign(selectedLeave, { leaveDate: savedLeave.leaveDate, leaveType: savedLeave.leaveType, leaveHours: savedLeave.leaveHours, offToday: new Date(savedLeave.leaveDate).toDateString() === new Date().toDateString() });
-    if (!isPM) {
-      bump((revision) => revision + 1);
-      return savedLeave;
-    }
-    const previousCapacity = Object.fromEntries(["offToday", "leaveType", "leaveHours", "leaveDate", "returnDate", "availableHours", "status"].map((key) => [key, selectedLeave[key]]));
-    const result = applyLeavePlan({ capacity: selectedLeave, phases, capacityRecords: capacity, settings, ...payload });
-    pushHistory(`Applied ${getLeaveLabel(payload.leaveType, payload.customHours)} leave for ${selectedLeave.name}`, () => {
-      Object.assign(selectedLeave, previousCapacity);
-      result.snapshots.forEach((snapshot) => {
-        Object.assign(snapshot.task, {
-          assigneeId: snapshot.prevAssigneeId,
-          assigneeIds: snapshot.prevAssigneeIds,
-          start: snapshot.prevStart,
-          end: snapshot.prevEnd,
-          durationMinutes: snapshot.prevDurationMinutes,
-          originalAssigneeId: snapshot.prevOriginalAssigneeId,
-          resourceReplacement: snapshot.prevReplacement,
-          reallocatedFrom: snapshot.prevReallocatedFrom,
-          leaveImpactHours: snapshot.prevLeaveImpactHours,
-          leaveType: snapshot.prevLeaveType,
-          leaveDate: snapshot.prevLeaveDate,
-          changeDate: snapshot.prevChangeDate,
-        });
-      });
-    });
+    refreshSchedule();
     bump((revision) => revision + 1);
     return savedLeave;
   };
@@ -125,7 +102,7 @@ export function ResourceManagementPage({ project: projectOverride, embedded = fa
     {((embedded && leaveOnly) || (!embedded && view === "leave")) && <LeavePlanner resources={resources} loading={loading} onPlan={setSelectedLeave} currentUser={currentUser} isPM={isPM} />}
     {selected && <ResourceDrawer resource={selected} onClose={() => setSelected(null)} />}
     {addOpen && <AddResourceModal onClose={() => setAddOpen(false)} />}
-    <ResourceProfileModal capacity={selectedLeave} phases={phases} capacityRecords={capacity} open={Boolean(selectedLeave)} onOpenChange={(open) => !open && setSelectedLeave(null)} onApplyLeave={applyLeave} />
+    <ResourceProfileModal capacity={selectedLeave} phases={phases} open={Boolean(selectedLeave)} onOpenChange={(open) => !open && setSelectedLeave(null)} onApplyLeave={isPM || String(currentUser?.id) === String(selectedLeave?.memberId) ? applyLeave : undefined} />
   </div>;
 }
 
