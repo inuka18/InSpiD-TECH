@@ -81,6 +81,16 @@ export async function fetchScheduleLeaves(projectId) {
   return api(`${schedulePath(projectId)}/leaves`);
 }
 
+export async function previewScheduleLeave(projectId, leave) {
+  if (!projectId) throw new Error("Project ID is required.");
+  return api(`${schedulePath(projectId)}/leaves/preview`, { method: "POST", body: leave });
+}
+
+export async function applyScheduleLeave(projectId, leave) {
+  if (!projectId) throw new Error("Project ID is required.");
+  return api(`${schedulePath(projectId)}/leaves`, { method: "POST", body: leave });
+}
+
 // Save a persistent schedule snapshot in MongoDB.
 export async function saveScheduleVersion(projectId, label) {
   if (!projectId) throw new Error("Project ID is required.");

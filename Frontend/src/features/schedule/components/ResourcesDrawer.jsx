@@ -12,10 +12,11 @@ import { useSchedulePhases } from "../../../hooks/useSchedulePhases";
 import { useTeam } from "../../../hooks/useTeam";
 import { useProject } from "../../../context/ProjectContext";
 import { TODAY } from "../lib/scheduleUtils";
-import { applyLeavePlan, getLeaveLabel } from "../lib/leaveAutomation";
+import { getLeaveLabel } from "../lib/leaveAutomation";
 import { useScheduleHistory } from "../context/ScheduleHistoryContext";
 import { cn } from "../../../lib/utils";
-import { useWorkCalendar } from "../context/WorkCalendarContext";
+import { applyScheduleLeave } from "../../../services/schedulePhasesService";
+import { useRole } from "../../../context/RoleContext";
 
 const CAPACITY_VARIANT = {
   "Over-allocated": "danger",
@@ -33,12 +34,12 @@ const TODAY_DOW = TODAY.getDay();
 // sub-tab, not just Week/Sprint. Mutual exclusion with InsightsDrawer is
 // enforced by the shared open/close state ScheduleLayout owns.
 export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange }) {
-  const { data: capacity, loading } = useResourceCapacity(project?.id);
+  const { refreshSchedule, refreshToken } = useScheduleHistory();
+  const { data: capacity, loading } = useResourceCapacity(project?.id, refreshToken);
   const { data: phases } = useSchedulePhases(project?.id);
   const { data: fullTeam } = useTeam();
   const { allProjects, inviteMember } = useProject();
-  const { pushHistory } = useScheduleHistory();
-  const { settings } = useWorkCalendar();
+  const { currentUser } = useRole();
   const [selectedCapacity, setSelectedCapacity] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [, bump] = useState(0);
@@ -177,66 +178,27 @@ export function ResourcesDrawer({ open, onClose, project, isPM, onScheduleChange
       <ResourceProfileModal
         capacity={selectedCapacity}
         phases={phases}
-        capacityRecords={capacity}
         open={Boolean(selectedCapacity)}
         onOpenChange={(o) => !o && setSelectedCapacity(null)}
         onSelectTask={(task) => {
           setSelectedCapacity(null);
           setSelectedTask(task);
         }}
-        onApplyLeave={(payload) => {
+        onApplyLeave={isPM || String(currentUser?.id) === String(selectedCapacity?.memberId) ? (payload) => {
           if (!selectedCapacity) return;
-          const prevCapacity = {
-            offToday: selectedCapacity.offToday,
-            leaveType: selectedCapacity.leaveType,
-            leaveHours: selectedCapacity.leaveHours,
-            leaveDate: selectedCapacity.leaveDate,
-            returnDate: selectedCapacity.returnDate,
-            availableHours: selectedCapacity.availableHours,
-            status: selectedCapacity.status,
-          };
-          const result = applyLeavePlan({
-            capacity: selectedCapacity,
-            phases,
-            capacityRecords: capacity,
-            settings,
-            ...payload,
+          return applyScheduleLeave(project.id, {
+            memberId: selectedCapacity.memberId,
+            leaveDate: payload.leaveDate.toISOString(),
+            leaveType: payload.leaveType,
+            ...(payload.leaveType === "custom" ? { customHours: payload.customHours } : {}),
+            ...(payload.taskActions ? { taskActions: payload.taskActions } : {}),
+          }).then((saved) => {
+            onScheduleChange?.();
+            refreshSchedule();
+            bump((n) => n + 1);
+            return saved;
           });
-          pushHistory(`Applied ${payload.leaveType === "custom" ? `${payload.customHours}h custom` : payload.leaveType} leave for ${selectedCapacity.name}`, () => {
-            Object.assign(selectedCapacity, prevCapacity);
-            result.snapshots.forEach(({
-              task,
-              prevAssigneeId,
-              prevAssigneeIds,
-              prevStart,
-              prevEnd,
-              prevDurationMinutes,
-              prevOriginalAssigneeId,
-              prevReplacement,
-              prevReallocatedFrom,
-              prevLeaveImpactHours,
-              prevLeaveType,
-              prevLeaveDate,
-              prevChangeDate,
-            }) => {
-              task.assigneeId = prevAssigneeId;
-              task.assigneeIds = prevAssigneeIds;
-              task.start = prevStart;
-              task.end = prevEnd;
-              task.durationMinutes = prevDurationMinutes;
-              task.originalAssigneeId = prevOriginalAssigneeId;
-              task.resourceReplacement = prevReplacement;
-              task.reallocatedFrom = prevReallocatedFrom;
-              task.leaveImpactHours = prevLeaveImpactHours;
-              task.leaveType = prevLeaveType;
-              task.leaveDate = prevLeaveDate;
-              task.changeDate = prevChangeDate;
-            });
-          });
-          onScheduleChange?.();
-          bump((n) => n + 1);
-          return result;
-        }}
+        } : undefined}
       />
       <VarianceDrillDownModal
         task={selectedTask}

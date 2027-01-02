@@ -344,10 +344,10 @@ module.exports = {
     },
     '/projects/{projectId}/schedule/plan/preview': { post: op('schedule', 'Preview task-level sprint assignments and dates') },
     '/projects/{projectId}/schedule/plan/apply': { post: op('schedule', 'Apply the sprint plan and save a pre-change version', { roles: 'PM' }) },
-    '/projects/{projectId}/schedule/leaves/preview': { post: op('schedule', 'Preview leave impact and same-role task backups', { body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 } } } }) },
+    '/projects/{projectId}/schedule/leaves/preview': { post: op('schedule', 'Preview leave impact and date-aware same-role task backups', { body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 } } } }) },
     '/projects/{projectId}/schedule/leaves': {
       get: op('schedule', 'List scheduled leave entries'),
-      post: op('schedule', 'Apply leave impact to unfinished tasks (PM can select a member; TeamMembers can select themselves)', { body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 } } } }),
+      post: op('schedule', 'Apply PM-selected reassignment or hour-based rescheduling to unfinished tasks (completed tasks stay unchanged)', { body: { type: 'object', required: ['memberId', 'leaveDate', 'leaveType'], properties: { memberId: str, leaveDate: str, leaveType: { type: 'string', enum: ['full-day', 'half-day', 'custom'] }, customHours: { type: 'number', minimum: 0.5, maximum: 24 }, taskActions: arr({ type: 'object', required: ['taskId', 'action'], properties: { taskId: str, action: { type: 'string', enum: ['reassign', 'reschedule'] }, replacementMemberId: str } }) } } }),
     },
     '/projects/{projectId}/schedule/versions': {
       get: op('schedule', 'List saved schedule versions'),

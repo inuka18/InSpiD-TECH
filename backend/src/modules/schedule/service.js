@@ -702,18 +702,88 @@ async function applyPlan(projectId, actor) {
   };
 }
 
-async function eligiblePeople(projectId, memberId, leaveDate, tasks, settings) {
+function workingDaysInRange(startValue, endValue, settings) {
+  let count = 0;
+  for (let cursor = startOfDay(startValue), end = startOfDay(endValue); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    if (settings.workdays.includes(cursor.getDay()) && !isSpecialHoliday(cursor, settings)) count += 1;
+  }
+  return count;
+}
+
+function workingDatesInRange(startValue, endValue, settings) {
+  const dates = [];
+  for (let cursor = startOfDay(startValue), end = startOfDay(endValue); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    if (settings.workdays.includes(cursor.getDay()) && !isSpecialHoliday(cursor, settings)) dates.push(new Date(cursor));
+  }
+  return dates;
+}
+
+async function eligiblePeople(projectId, memberId, leaveDate, targetTask, tasks, settings) {
   const member = await User.findOne({ _id: memberId, projectIds: projectId }).lean();
   if (!member) throw new AppError(404, 'MEMBER_NOT_FOUND', 'The selected team member is not on this project');
+  const currentlyAssigned = new Set(targetTask.assigneeIds.map(String));
   const candidates = await User.find({ projectIds: projectId, _id: { $ne: memberId }, jobTitle: member.jobTitle }).lean();
-  const leaveDay = startOfDay(leaveDate);
-  const candidateLeaves = await ScheduleLeave.find({ projectId, memberId: { $in: candidates.map((person) => person._id) }, leaveDate: { $gte: startOfDay(leaveDay), $lte: endOfDay(leaveDay) } }).lean();
-  const away = new Set(candidateLeaves.map((leave) => String(leave.memberId)));
+  const candidateIds = candidates.map((person) => person._id);
+  const candidateLeaves = await ScheduleLeave.find({
+    projectId,
+    memberId: { $in: candidateIds },
+    leaveDate: { $gte: startOfDay(targetTask.start), $lte: endOfDay(targetTask.end) },
+  }).lean();
+  const leavesByMember = new Map();
+  candidateLeaves.forEach((leave) => {
+    const key = String(leave.memberId);
+    leavesByMember.set(key, [...(leavesByMember.get(key) ?? []), leave]);
+  });
   const sprintCapacity = settings.sprintDays * settings.hoursPerDay * 60;
-  return candidates.filter((person) => !away.has(String(person._id))).map((person) => {
-    const workload = tasks.filter((task) => task.status !== 'done' && task.assigneeIds.some((id) => String(id) === String(person._id)))
-      .reduce((sum, task) => sum + remainingMinutes(task), 0);
-    return { person, availableMinutes: Math.max(0, sprintCapacity - workload), workload };
+  const targetDates = workingDatesInRange(targetTask.start, targetTask.end, settings);
+  const taskWindowDays = Math.max(1, targetDates.length);
+  const taskWindowCapacity = taskWindowDays * settings.hoursPerDay * 60;
+  const targetShareMinutes = Math.ceil(remainingMinutes(targetTask) / Math.max(1, targetTask.assigneeIds.length));
+  return candidates.filter((person) => !currentlyAssigned.has(String(person._id))).map((person) => {
+    const personId = String(person._id);
+    const leaves = leavesByMember.get(personId) ?? [];
+    const dayLoads = new Map(targetDates.map((date) => [dateKey(date), { leaveMinutes: 0, workloadMinutes: 0 }]));
+    leaves.forEach((leave) => {
+      const day = dayLoads.get(dateKey(leave.leaveDate));
+      if (day) day.leaveMinutes += (Number(leave.leaveHours) || settings.hoursPerDay) * 60;
+    });
+    const leaveMinutes = [...dayLoads.values()].reduce((sum, day) => sum + day.leaveMinutes, 0);
+    const overlappingTasks = tasks.filter((task) => task.status !== 'done'
+      && task.assigneeIds.some((id) => String(id) === personId)
+      && task.start <= targetTask.end && task.end >= targetTask.start);
+    const windowWorkload = overlappingTasks.reduce((sum, task) => {
+      const fullDays = Math.max(1, workingDaysInRange(task.start, task.end, settings));
+      const overlapStart = new Date(Math.max(dateOf(task.start).getTime(), dateOf(targetTask.start).getTime()));
+      const overlapEnd = new Date(Math.min(dateOf(task.end).getTime(), dateOf(targetTask.end).getTime()));
+      const overlapDays = workingDaysInRange(overlapStart, overlapEnd, settings);
+      const perPersonEffort = remainingMinutes(task) / Math.max(1, task.assigneeIds.length);
+      const perDayEffort = perPersonEffort / fullDays;
+      workingDatesInRange(overlapStart, overlapEnd, settings).forEach((date) => {
+        const day = dayLoads.get(dateKey(date));
+        if (day) day.workloadMinutes += perDayEffort;
+      });
+      return sum + Math.ceil(perPersonEffort * overlapDays / fullDays);
+    }, 0);
+    const totalWorkload = tasks.filter((task) => task.status !== 'done' && task.assigneeIds.some((id) => String(id) === personId))
+      .reduce((sum, task) => sum + Math.ceil(remainingMinutes(task) / Math.max(1, task.assigneeIds.length)), 0);
+    const sprintAvailable = Math.max(0, sprintCapacity - windowWorkload);
+    const dateAvailable = Math.max(0, taskWindowCapacity - leaveMinutes - windowWorkload);
+    const availableMinutes = Math.min(sprintAvailable, dateAvailable);
+    const targetDailyEffort = targetShareMinutes / taskWindowDays;
+    const fitsDateWindow = targetDates.every((date) => {
+      const day = dayLoads.get(dateKey(date));
+      return settings.hoursPerDay * 60 - day.leaveMinutes - day.workloadMinutes >= targetDailyEffort;
+    });
+    return {
+      person,
+      availableMinutes,
+      fitsDateWindow,
+      workload: totalWorkload,
+      windowWorkload,
+      taskWindowCapacity,
+      leaveMinutes,
+      overlappingTaskCount: overlappingTasks.length,
+    };
   }).sort((a, b) => a.workload - b.workload);
 }
 
@@ -723,15 +793,30 @@ async function previewLeave(projectId, body) {
   const leaveHours = body.leaveType === 'half-day' ? settings.hoursPerDay / 2 : body.leaveType === 'custom' ? body.customHours : settings.hoursPerDay;
   if (body.leaveType === 'custom' && !leaveHours) throw new AppError(400, 'INVALID_LEAVE_HOURS', 'Custom leave hours are required');
   const tasks = await getTasks(projectId);
-  const people = await eligiblePeople(projectId, body.memberId, leaveDate, tasks, settings);
   const affected = settings.workdays.includes(leaveDate.getDay()) ? tasks.filter((task) => task.status !== 'done' && task.assigneeIds.some((id) => String(id) === body.memberId) && task.start <= endOfDay(leaveDate) && task.end >= startOfDay(leaveDate)) : [];
   const plannedLoad = new Map();
-  const taskPlans = affected.map((task) => {
-    const effort = remainingMinutes(task);
-    const replacement = people.find(({ person, availableMinutes }) => availableMinutes - (plannedLoad.get(String(person._id)) ?? 0) >= effort);
-    if (replacement) plannedLoad.set(String(replacement.person._id), (plannedLoad.get(String(replacement.person._id)) ?? 0) + effort);
-    return { taskId: task.taskId, taskName: task.name, remainingMinutes: effort, action: replacement ? 'reassign' : 'reschedule', replacement: replacement ? { id: String(replacement.person._id), name: replacement.person.name, role: replacement.person.jobTitle } : null };
-  });
+  const taskPlans = [];
+  for (const task of affected) {
+    const people = await eligiblePeople(projectId, body.memberId, leaveDate, task, tasks, settings);
+    const effort = Math.ceil(remainingMinutes(task) / Math.max(1, task.assigneeIds.length));
+    const candidates = people.filter(({ person, availableMinutes, fitsDateWindow }) => fitsDateWindow && availableMinutes - (plannedLoad.get(String(person._id)) ?? 0) >= effort).map(({ person, availableMinutes, workload, windowWorkload, overlappingTaskCount }) => ({
+      id: String(person._id), name: person.name, role: person.jobTitle, availableMinutes, workload, windowWorkload, overlappingTaskCount,
+    }));
+    const replacement = candidates[0] ?? null;
+    if (replacement) plannedLoad.set(replacement.id, (plannedLoad.get(replacement.id) ?? 0) + effort);
+    taskPlans.push({
+      taskId: task.taskId,
+      taskName: task.name,
+      start: task.start,
+      end: task.end,
+      remainingMinutes: remainingMinutes(task),
+      perPersonMinutes: effort,
+      recommendedAction: replacement ? 'reassign' : 'reschedule',
+      action: replacement ? 'reassign' : 'reschedule',
+      replacement,
+      candidates,
+    });
+  }
   return { projectId, memberId: body.memberId, leaveDate, leaveType: body.leaveType, leaveHours, affectedTaskCount: taskPlans.length, taskPlans, doneTasksUnaffected: true };
 }
 
@@ -778,33 +863,57 @@ async function applyLeave(projectId, body, actor) {
   if (await ScheduleLeave.exists({ projectId, memberId: body.memberId, leaveDate: { $gte: leaveDayStart, $lte: endOfDay(leaveDayStart) } })) {
     throw new AppError(409, 'DUPLICATE_LEAVE', 'Leave is already recorded for this member on that date');
   }
-  const snapshotVersion = await saveVersion(projectId, `Before leave reschedule (${preview.leaveDate.toISOString().slice(0, 10)})`, actor);
   const taskById = new Map(tasks.map((task) => [task.taskId, task]));
+  const requestedActions = new Map((actor?.role === 'PM' ? body.taskActions ?? [] : []).map((item) => [item.taskId, item]));
+  const affectedIds = new Set(preview.taskPlans.map((plan) => plan.taskId));
+  if ([...requestedActions.keys()].some((taskId) => !affectedIds.has(taskId))) throw new AppError(400, 'INVALID_LEAVE_ACTION', 'Leave decisions must refer to tasks affected by this leave');
+  const replacementLoads = new Map();
+  const decisions = new Map();
+  for (const plan of preview.taskPlans) {
+    const requested = requestedActions.get(plan.taskId);
+    const action = requested?.action ?? plan.recommendedAction;
+    const replacementId = requested?.replacementMemberId ?? plan.replacement?.id;
+    const replacement = action === 'reassign' ? plan.candidates.find((candidate) => candidate.id === replacementId) : null;
+    if (action === 'reassign' && !replacement) throw new AppError(400, 'INVALID_LEAVE_ACTION', `Choose an available backup for ${plan.taskName}, or reschedule the task`);
+    if (replacement) {
+      const assignedLoad = replacementLoads.get(replacement.id) ?? 0;
+      if (replacement.availableMinutes - assignedLoad < plan.perPersonMinutes) throw new AppError(409, 'BACKUP_CAPACITY_EXCEEDED', `${replacement.name} does not have enough capacity for all selected task reassignments`);
+      replacementLoads.set(replacement.id, assignedLoad + plan.perPersonMinutes);
+    }
+    decisions.set(plan.taskId, { action, replacement });
+  }
+  const snapshotVersion = await saveVersion(projectId, `Before leave reschedule (${preview.leaveDate.toISOString().slice(0, 10)})`, actor);
   const changedTaskIds = [];
   const taskChanges = [];
   const leaveStart = startOfDay(preview.leaveDate);
-  let nextWorkingDay = new Date(leaveStart);
-  do { nextWorkingDay.setDate(nextWorkingDay.getDate() + 1); } while (!settings.workdays.includes(nextWorkingDay.getDay()));
-  nextWorkingDay.setHours(9, 0, 0, 0);
 
   for (const plan of preview.taskPlans) {
     const task = taskById.get(plan.taskId);
     if (!task || task.status === 'done') continue;
+    const { action, replacement } = decisions.get(plan.taskId);
     const before = { taskId: task.taskId, start: task.start, end: task.end, assigneeIds: task.assigneeIds.map(String), status: task.status };
-    if (plan.action === 'reassign' && plan.replacement) {
+    if (action === 'reassign' && replacement) {
       const remainingAssignees = task.assigneeIds.filter((id) => String(id) !== body.memberId);
-      task.assigneeIds = [...new Set([...remainingAssignees.map(String), plan.replacement.id])];
+      task.assigneeIds = [...new Set([...remainingAssignees.map(String), replacement.id])];
       task.originalAssigneeIds ??= before.assigneeIds;
       await ScheduleTask.updateOne({ projectId, taskId: task.taskId, status: { $ne: 'done' } }, { $set: { assigneeIds: task.assigneeIds, originalAssigneeIds: task.originalAssigneeIds } });
     } else {
-      const start = normalizeWorkingStart(nextWorkingDay, settings);
-      const end = addWorkingMinutes(start, remainingMinutes(task), settings);
+      const lostMinutes = Math.ceil(preview.leaveHours * 60);
+      const originalStart = dateOf(task.start);
+      let start = originalStart;
+      let end;
+      if (startOfDay(originalStart) < leaveStart) {
+        end = addWorkingMinutes(task.end, lostMinutes, settings);
+      } else {
+        start = normalizeWorkingStart(addWorkingMinutes(originalStart, lostMinutes, settings), settings);
+        end = addWorkingMinutes(start, remainingMinutes(task), settings);
+      }
       task.start = start;
       task.end = end;
       await ScheduleTask.updateOne({ projectId, taskId: task.taskId, status: { $ne: 'done' } }, { $set: { start, end } });
       changedTaskIds.push(task.taskId);
     }
-    taskChanges.push({ before, action: plan.action, replacement: plan.replacement });
+    taskChanges.push({ before, action, replacement: replacement ? { id: replacement.id, name: replacement.name, role: replacement.role } : null, lostMinutes: action === 'reschedule' ? Math.ceil(preview.leaveHours * 60) : 0 });
   }
   await propagateDependencies(projectId, changedTaskIds, settings);
   const leave = await ScheduleLeave.create({ projectId, memberId: body.memberId, leaveDate: preview.leaveDate, leaveHours: preview.leaveHours, leaveType: body.leaveType, affectedTaskIds: preview.taskPlans.map((item) => item.taskId), taskChanges, createdBy: actor.id });

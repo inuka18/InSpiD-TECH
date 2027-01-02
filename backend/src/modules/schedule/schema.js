@@ -79,6 +79,11 @@ const leaveBody = z.object({
   leaveDate: isoDate,
   leaveType: z.enum(['full-day', 'half-day', 'custom']),
   customHours: z.number().min(0.5).max(24).optional(),
+  taskActions: z.array(z.object({
+    taskId: z.string().trim().min(1).max(80),
+    action: z.enum(['reassign', 'reschedule']),
+    replacementMemberId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
+  })).optional(),
 });
 const approvalBody = z.object({
   decision: z.enum(['approved', 'rejected']).optional(),

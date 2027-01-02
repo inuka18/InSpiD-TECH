@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchResourceCapacity } from "../services/gapDetectionService";
 
-export function useResourceCapacity(projectId) {
+export function useResourceCapacity(projectId, refreshKey = 0) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -22,7 +22,7 @@ export function useResourceCapacity(projectId) {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, refreshKey]);
 
   return { data, loading, error };
 }
