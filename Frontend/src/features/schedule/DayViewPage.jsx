@@ -21,6 +21,9 @@ import { useScheduleView } from "../../hooks/useScheduleView";
 import { getTeamMemberById } from "../../data/mockTeam";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { useTeam } from "../../hooks/useTeam";
+import { useRole, ROLES } from "../../context/RoleContext";
+import { useScheduleHistory } from "./context/ScheduleHistoryContext";
+import { updateScheduleMilestone } from "../../services/schedulePhasesService";
 import { ResourceAvatar } from "../../components/common/ResourceAvatar";
 import {
   flattenTasks,
@@ -47,6 +50,9 @@ export function DayViewPage() {
   const { settings: workCalendar } = useWorkCalendar();
   const { data: capacity } = useResourceCapacity(activeProjectId);
   const { data: projectTeam = [] } = useTeam(activeProjectId);
+  const { role } = useRole();
+  const isPM = role === ROLES.PM;
+  const { refreshSchedule } = useScheduleHistory();
   const teamById = useMemo(() => new Map(projectTeam.map((person) => [String(person.id), person])), [projectTeam]);
   const [viewDate, setViewDate] = useState(() => new Date(TODAY));
   const [selectedTask, setSelectedTask] = useState(null);
@@ -56,6 +62,12 @@ export function DayViewPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tasks = useMemo(() => flattenTasks(phases), [phases]);
+  const updateMilestoneStatus = async (milestone, completed) => {
+    const saved = await updateScheduleMilestone(activeProjectId, milestone.milestoneId, { date: new Date(milestone.date).toISOString(), completed });
+    if (saved?.completed !== completed) throw new Error("The server did not save this milestone status. Restart or update the backend, then try again.");
+    setSelectedMilestone((current) => current?.milestoneId === milestone.milestoneId ? { ...current, completed } : current);
+    refreshSchedule();
+  };
   const { start: projectStart, end: projectEnd } = getProjectDateRange(tasks, activeProject, workCalendar);
   const lastProjectDay = projectEnd ? new Date(projectEnd.getFullYear(), projectEnd.getMonth(), projectEnd.getDate()) : null;
   const viewDateKey = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, "0")}-${String(viewDate.getDate()).padStart(2, "0")}`;
@@ -322,7 +334,7 @@ export function DayViewPage() {
         label="Day"
         showGantt={false}
       />
-      <MilestoneHistoryDialog milestone={selectedMilestone} open={Boolean(selectedMilestone)} onOpenChange={(open) => { if (!open) setSelectedMilestone(null); }} />
+      <MilestoneHistoryDialog milestone={selectedMilestone} open={Boolean(selectedMilestone)} canEditStatus={isPM} onUpdateStatus={updateMilestoneStatus} onOpenChange={(open) => { if (!open) setSelectedMilestone(null); }} />
     </div>
   );
 }

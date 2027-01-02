@@ -547,6 +547,13 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
       throw error;
     }
   };
+  const updateMilestoneStatus = async (milestone, completed) => {
+    const saved = await updateScheduleMilestone(projectId, milestone.milestoneId, { date: new Date(milestone.date).toISOString(), completed });
+    if (saved?.completed !== completed) throw new Error("The server did not save this milestone status. Restart or update the backend, then try again.");
+    setSelectedMilestone((current) => current?.milestoneId === milestone.milestoneId ? { ...current, completed } : current);
+    await loadMilestones();
+    refreshSchedule();
+  };
   const teamById = useMemo(() => new Map(projectTeam.map((member) => [String(member.id), member])), [projectTeam]);
   const allTasks = useMemo(() => phases.flatMap((phase) => phase.tasks ?? []), [phases]);
   const taskById = useMemo(() => new Map(allTasks.map((task) => [task.id, task])), [allTasks]);
@@ -854,7 +861,9 @@ export function GanttChart({ phases, rangeStart, rangeEnd, onSelectTask, onSelec
         open={Boolean(selectedMilestone)}
         onOpenChange={(open) => { if (!open) setSelectedMilestone(null); }}
         canEdit={canEditSchedule && selectedMilestone?.kind === "manual"}
+        canEditStatus={canEditSchedule && selectedMilestone?.kind === "manual"}
         onSaveDate={updateManualMilestoneDate}
+        onUpdateStatus={updateMilestoneStatus}
         onRemove={removeManualMilestone}
       />
     </>

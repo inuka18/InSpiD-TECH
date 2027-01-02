@@ -11,7 +11,7 @@ import { useSchedulePhases } from "../../hooks/useSchedulePhases";
 import { useScheduleView } from "../../hooks/useScheduleView";
 import { useWorkCalendar } from "./context/WorkCalendarContext";
 import { getProjectDateRange } from "./lib/projectDateRange";
-import { getSprintWindow } from "./lib/projectSprints";
+import { explicitSprintOf, getSprintWindow } from "./lib/projectSprints";
 import { flattenTasks, formatShortDate, TODAY } from "./lib/scheduleUtils";
 
 export function SprintViewPage() {
@@ -50,6 +50,8 @@ export function SprintViewPage() {
   const sprintTasks = useMemo(() => {
     if (!sprintStart || !sprintEnd) return [];
     return tasks.filter((task) => {
+      const assignedSprint = explicitSprintOf(task);
+      if (assignedSprint !== null) return assignedSprint === sprintNumber;
       const taskStart = new Date(task.start);
       return !Number.isNaN(taskStart.getTime()) && taskStart >= sprintStart && taskStart < nextSprintStart;
     });

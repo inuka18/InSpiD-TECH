@@ -1,5 +1,6 @@
-const explicitSprintOf = (task) => task.status === "done"
-  && Number.isInteger(task.sprintNumber) && task.sprintNumber > 0 ? task.sprintNumber : null;
+export const explicitSprintOf = (task) => task.status === "done" && Number.isInteger(task.sprintNumber) && task.sprintNumber > 0
+  ? task.sprintNumber
+  : Number.isInteger(task.plannedSprintNumber) && task.plannedSprintNumber > 0 ? task.plannedSprintNumber : null;
 
 export function getSprintWindow(number, anchor, firstSprintNumber, settings = {}) {
   const workdays = settings.workdays?.length ? settings.workdays : [1, 2, 3, 4, 5];

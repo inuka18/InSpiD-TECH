@@ -1058,12 +1058,15 @@ async function createMilestone(projectId, body) {
 async function updateMilestone(projectId, milestoneId, body) {
   const milestone = await ScheduleMilestone.findOne({ projectId, milestoneId });
   if (!milestone) throw new AppError(404, 'NOT_FOUND', 'Milestone not found');
-  const date = dateOf(body.date);
-  if (milestone.date.getTime() !== date.getTime()) {
-    milestone.dateHistory.push({ date: milestone.date, recordedAt: new Date() });
-    milestone.date = date;
-    await milestone.save();
+  if (body.date !== undefined) {
+    const date = dateOf(body.date);
+    if (milestone.date.getTime() !== date.getTime()) {
+      milestone.dateHistory.push({ date: milestone.date, recordedAt: new Date() });
+      milestone.date = date;
+    }
   }
+  if (body.completed !== undefined) milestone.completed = body.completed;
+  await milestone.save();
   return milestone.toObject();
 }
 
