@@ -119,7 +119,7 @@ export function SprintViewPage() {
             </Card>
             <RootCausePanel tasks={sprintTasks} label="Sprint" />
           </div>
-          <TaskAssignmentList tasks={sprintTasks} projectId={activeProjectId} paginationKey="sprint" />
+          <TaskAssignmentList tasks={sprintTasks} projectId={activeProjectId} paginationKey="sprint" defaultStart={sprintStart} />
         </>}
     </div>
   );

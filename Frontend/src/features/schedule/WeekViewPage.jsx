@@ -180,7 +180,7 @@ export function WeekViewPage() {
 
         {!loading && (
           <>
-            <TaskAssignmentList tasks={weekTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} paginationKey="week" />
+            <TaskAssignmentList tasks={weekTasks} onSelectTask={setSelectedTask} projectId={activeProjectId} paginationKey="week" defaultStart={weekStart} />
 
             {leaveAssignments.length > 0 && <Card className="overflow-hidden border-amber-200/70">
               <CardHeader className="border-b border-amber-200/60 bg-amber-50/60 py-3 dark:bg-amber-950/15">

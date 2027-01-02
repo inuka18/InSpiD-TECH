@@ -23,6 +23,7 @@ import {
 } from "../../../services/schedulePhasesService";
 import { ResourceAvatar } from "./ResourceAvatar";
 import { useRequirements } from "../../../hooks/useRequirements";
+import { useResourceCapacity } from "../../../hooks/useResourceCapacity";
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "../../../components/ui/dialog";
@@ -33,6 +34,11 @@ const DEVELOPER_ROLES = new Set(["Software Developer", "Frontend Developer", "Ba
 const normalizedRole = (role) => {
   const aliased = ROLE_ALIASES[role] ?? role;
   return DEVELOPER_ROLES.has(aliased) ? "Software Developer" : aliased;
+};
+const roleMatches = (personRole, selectedRole) => {
+  const wanted = ROLE_ALIASES[selectedRole] ?? selectedRole;
+  const actual = ROLE_ALIASES[personRole] ?? personRole;
+  return wanted === "Software Developer" ? DEVELOPER_ROLES.has(actual) : actual === wanted;
 };
 const STATUS_DOT = {
   "not-started": "bg-slate-400",
@@ -71,13 +77,33 @@ function parseTaskIds(value) {
   return [...new Set(String(value ?? "").split(/[\s,;]+/).map((id) => id.trim()).filter(Boolean))];
 }
 
-function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, projectTasks, requirements, workCalendar, onSave }) {
+function safeTaskIdPart(value) {
+  return String(value || "task").replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 36) || "task";
+}
+
+function nextScheduleTaskId(projectTasks, requirementId) {
+  const prefix = `ITE-${safeTaskIdPart(requirementId || "UNLINKED")}-MANUAL-T`;
+  const existingIds = new Set(projectTasks.map((item) => String(item.id)));
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  const next = Math.max(0, ...projectTasks.map((item) => Number(String(item.id).match(pattern)?.[1]) || 0)) + 1;
+  let sequence = next;
+  let candidate = `${prefix}${String(sequence).padStart(3, "0")}`;
+  while (existingIds.has(candidate)) {
+    sequence += 1;
+    candidate = `${prefix}${String(sequence).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+
+function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, capacityRecords, scheduleLeaves, tasks, projectTasks, requirements, workCalendar, defaultStart, onSave }) {
   const [submitError, setSubmitError] = useState("");
+  const [step, setStep] = useState("links");
   const [form, setForm] = useState(() => task ? {
     name: task.name,
-    assigneeId: task.assigneeId ?? "",
+    assigneeIds: taskAssigneeIds(task).map(String),
     status: task.status,
-    start: dateInputValue(task.start),
+    resourceRole: task.role ?? requirements.find((item) => item.id === task.requirementId)?.resourceRole ?? "",
+    start: pendingTask ? "" : dateInputValue(task.start),
     durationDays: Math.max(1, Math.ceil(getTaskEffortMinutes(task, workCalendar) / (workCalendar.hoursPerDay * 60))),
     requiredAssigneeCount: String(task.requiredAssigneeCount ?? 1),
     requirementId: task.requirementId ?? "",
@@ -92,6 +118,18 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
   if (!task || !form) return null;
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const otherTasks = projectTasks.filter((item) => item.id !== task.id);
+  const requirementSchedule = projectTasks.filter((item) => item.requirementId === form.requirementId && item.start && item.end);
+  const requirementScheduleStart = requirementSchedule.length ? new Date(Math.min(...requirementSchedule.map((item) => new Date(item.start).getTime()))) : null;
+  const requirementScheduleEnd = requirementSchedule.length ? new Date(Math.max(...requirementSchedule.map((item) => new Date(item.end).getTime()))) : null;
+  const roleOptions = [...new Set([...team.map((person) => person.jobTitle), ...requirements.map((item) => item.resourceRole)].filter((role) => role && role !== "Unassigned"))].sort();
+  const eligibleTeam = team.filter((person) => !form.resourceRole || roleMatches(person.jobTitle, form.resourceRole));
+  const sortedEligibleTeam = [...eligibleTeam].sort((left, right) => {
+    const leftLoad = Number(capacityRecords.find((item) => String(item.memberId) === String(left.id))?.projectedWorkloadPercent ?? 0);
+    const rightLoad = Number(capacityRecords.find((item) => String(item.memberId) === String(right.id))?.projectedWorkloadPercent ?? 0);
+    return leftLoad - rightLoad || left.name.localeCompare(right.name);
+  });
+  const provisionalStart = normalizeWorkingStart(form.start ? new Date(`${form.start}T09:00:00`) : (defaultStart ? new Date(defaultStart) : new Date()), workCalendar);
+  const provisionalEnd = addWorkingMinutes(provisionalStart, Math.max(1, Number(form.durationDays) || 1) * workCalendar.hoursPerDay * 60, workCalendar);
   const addLink = (field, id) => {
     const value = id.trim();
     if (!value) return;
@@ -105,68 +143,114 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
           <DialogDescription>{pendingTask ? "Add the task details, timing, and links to your project plan." : "Update the task details and its schedule links."}</DialogDescription>
         </DialogHeader>
         <form className="min-w-0 space-y-4 px-5 pb-5" onSubmit={async (event) => { event.preventDefault(); setSubmitError(""); try { await onSave(form); } catch (error) { setSubmitError(error.message || "Could not save the task."); } }}>
+          <div className="min-w-0 space-y-4">
+          {(!pendingTask || step === "links") && <>
           <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Task details</h4>
             <div className="space-y-1.5">
               <Label htmlFor="schedule-task-name">Task name</Label>
               <Input id="schedule-task-name" value={form.name} onChange={set("name")} required autoFocus className="w-full min-w-0" placeholder="What needs to be done?" />
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="schedule-task-assignee">Assigned resource</Label>
-                <select id="schedule-task-assignee" value={form.assigneeId} onChange={set("assigneeId")} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
-                  <option value="">Unassigned</option>
-                  {team.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.jobTitle}</option>)}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="schedule-task-status">Status</Label>
-                <select id="schedule-task-status" value={form.status} onChange={set("status")} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
-                  {TASK_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="schedule-task-start">Start date</Label>
-                <Input id="schedule-task-start" type="date" value={form.start} onChange={set("start")} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="schedule-task-duration">Duration (working days)</Label>
-                <Input id="schedule-task-duration" type="number" min="1" value={form.durationDays} onChange={set("durationDays")} required />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-task-people">Minimum people required</Label>
-              <Input id="schedule-task-people" type="number" min="1" max={Math.max(1, team.length)} value={form.requiredAssigneeCount} onChange={set("requiredAssigneeCount")} required />
-            </div>
           </section>
           <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Requirement</h4>
             <p className="text-xs text-muted-foreground">Link this task to a project requirement, or enter its ID below.</p>
-            <select aria-label="Choose existing requirement" value={requirements.some((item) => item.id === form.requirementId) ? form.requirementId : ""} onChange={(event) => setForm((current) => ({ ...current, requirementId: event.target.value }))} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
-              <option value="" disabled>Select an existing requirement…</option>
+            <select aria-label="Choose existing requirement" value={requirements.some((item) => item.id === form.requirementId) ? form.requirementId : ""} onChange={(event) => { const requirement = requirements.find((item) => item.id === event.target.value); setForm((current) => ({ ...current, requirementId: event.target.value, resourceRole: requirement?.resourceRole && requirement.resourceRole !== "Unassigned" ? requirement.resourceRole : current.resourceRole, assigneeIds: [] })); }} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
+              <option value="">No requirement selected</option>
               {requirements.map((requirement) => <option key={requirement.id} value={requirement.id}>{requirement.id} · {requirement.title}</option>)}
             </select>
             <Input aria-label="Requirement ID" value={form.requirementId} onChange={set("requirementId")} placeholder="Requirement ID (optional)" className="w-full min-w-0" />
+            {form.requirementId && <button type="button" aria-label="Remove selected requirement" onClick={() => setForm((current) => ({ ...current, requirementId: "" }))} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary hover:bg-primary/15">{requirements.find((item) => item.id === form.requirementId)?.title ?? form.requirementId}<X className="h-3 w-3" /></button>}
+            {pendingTask && form.requirementId && <p className="text-[11px] text-muted-foreground">
+              {requirementSchedule.length
+                ? `Current linked task dates: ${formatShortDate(requirementScheduleStart)} to ${formatShortDate(requirementScheduleEnd)}. A new task with no start date will follow the latest linked task.`
+                : "No scheduled tasks are linked to this requirement yet; the task will use the current view date unless you choose a predecessor or successor."}
+            </p>}
           </section>
           <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Predecessors</h4>
             <p className="text-xs text-muted-foreground">Choose tasks that must finish before this task can start.</p>
-            <div className="flex min-w-0 gap-2"><select aria-label="Choose predecessor task" value={form.dependencyChoice} onChange={set("dependencyChoice")} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose existing task…</option>{otherTasks.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyChoice); setForm((current) => ({ ...current, dependencyChoice: "" })); }} disabled={!form.dependencyChoice}>Add</Button></div>
+            <div className="flex min-w-0 gap-2"><select aria-label="Choose predecessor task" value={form.dependencyChoice} onChange={(event) => { const id = event.target.value; if (id) addLink("dependencies", id); setForm((current) => ({ ...current, dependencyChoice: "" })); }} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose predecessor task…</option>{otherTasks.filter((item) => !form.dependencies.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select></div>
             <div className="flex min-w-0 gap-2"><Input aria-label="Type predecessor task ID" value={form.dependencyText} onChange={set("dependencyText")} placeholder="Or enter a task ID" className="min-w-0 flex-1" /><Button type="button" variant="outline" onClick={() => { addLink("dependencies", form.dependencyText); setForm((current) => ({ ...current, dependencyText: "" })); }} disabled={!form.dependencyText.trim()}>Add ID</Button></div>
-            {form.dependencies.length > 0 && <div className="flex flex-wrap gap-1.5">{form.dependencies.map((id) => <button key={id} type="button" onClick={() => setForm((current) => ({ ...current, dependencies: current.dependencies.filter((value) => value !== id) }))} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{id} <span aria-hidden="true">×</span></button>)}</div>}
+            {form.dependencies.length > 0 && <div className="flex flex-wrap gap-1.5">{form.dependencies.map((id) => <button key={id} type="button" aria-label={`Remove predecessor ${id}`} onClick={() => setForm((current) => ({ ...current, dependencies: current.dependencies.filter((value) => value !== id) }))} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{projectTasks.find((item) => item.id === id)?.name ?? id}<X className="h-3 w-3" /></button>)}</div>}
           </section>
           {pendingTask && <div className="space-y-1.5">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Successors</h4>
-            <div className="flex gap-2"><select aria-label="Choose successor task" value={form.successorChoice} onChange={set("successorChoice")} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose existing task…</option>{otherTasks.map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select><Button type="button" variant="outline" onClick={() => { addLink("successors", form.successorChoice); setForm((current) => ({ ...current, successorChoice: "" })); }} disabled={!form.successorChoice}>Add</Button></div>
+            <div className="flex gap-2"><select aria-label="Choose successor task" value={form.successorChoice} onChange={(event) => { const id = event.target.value; if (id) addLink("successors", id); setForm((current) => ({ ...current, successorChoice: "" })); }} className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Choose successor task…</option>{otherTasks.filter((item) => !form.successors.includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}</select></div>
             <div className="flex gap-2"><Input aria-label="Type successor task ID" value={form.successorText} onChange={set("successorText")} placeholder="Or type a task ID" /><Button type="button" variant="outline" onClick={() => { addLink("successors", form.successorText); setForm((current) => ({ ...current, successorText: "" })); }} disabled={!form.successorText.trim()}>Add ID</Button></div>
-            {form.successors.length > 0 && <div className="flex flex-wrap gap-1.5">{form.successors.map((id) => <button key={id} type="button" onClick={() => setForm((current) => ({ ...current, successors: current.successors.filter((value) => value !== id) }))} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{id} <span aria-hidden="true">×</span></button>)}</div>}
+            {form.successors.length > 0 && <div className="flex flex-wrap gap-1.5">{form.successors.map((id) => <button key={id} type="button" aria-label={`Remove successor ${id}`} onClick={() => setForm((current) => ({ ...current, successors: current.successors.filter((value) => value !== id) }))} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{projectTasks.find((item) => item.id === id)?.name ?? id}<X className="h-3 w-3" /></button>)}</div>}
           </div>}
+          {pendingTask && <Button type="button" className="w-full" onClick={() => setStep("staffing")}>Continue to staffing</Button>}
+          </>}
+          {(!pendingTask || step === "staffing") && <>
+          <section className="min-w-0 space-y-3 rounded-lg border border-border p-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Schedule and staffing</h4>
+            <div className="space-y-1.5">
+              <Label htmlFor="schedule-task-role">Resource role</Label>
+              <select id="schedule-task-role" value={form.resourceRole} onChange={(event) => setForm((current) => ({ ...current, resourceRole: event.target.value, assigneeIds: [] }))} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                <option value="">Choose role first</option>
+                {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
+              </select>
+              {form.requirementId && requirements.find((item) => item.id === form.requirementId)?.resourceRole && <p className="text-[11px] text-muted-foreground">Suggested from requirement: {requirements.find((item) => item.id === form.requirementId).resourceRole}</p>}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Assigned team members ({form.assigneeIds.length}/{form.requiredAssigneeCount} required)</Label>
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-input p-2">
+                  {sortedEligibleTeam.map((person) => {
+                    const capacity = capacityRecords.find((item) => String(item.memberId) === String(person.id));
+                    const overlapping = projectTasks.filter((item) => taskAssigneeIds(item).map(String).includes(String(person.id)) && item.status !== "done" && new Date(item.start) < provisionalEnd && new Date(item.end) > provisionalStart);
+                    const leaveDuringWindow = scheduleLeaves.filter((leave) => {
+                      const leaveDay = new Date(leave.leaveDate);
+                      leaveDay.setHours(0, 0, 0, 0);
+                      const firstDay = new Date(provisionalStart);
+                      firstDay.setHours(0, 0, 0, 0);
+                      const lastDay = new Date(provisionalEnd);
+                      lastDay.setHours(0, 0, 0, 0);
+                      return String(leave.member?.id ?? leave.memberId) === String(person.id) && leaveDay >= firstDay && leaveDay <= lastDay;
+                    });
+                    const selected = form.assigneeIds.includes(String(person.id));
+                    const disabled = !selected && form.assigneeIds.length >= Math.max(1, Number(form.requiredAssigneeCount) || 1);
+                    const dateStatus = overlapping.length ? `Busy on ${overlapping.length} task${overlapping.length === 1 ? "" : "s"}` : leaveDuringWindow.length ? `Leave on ${formatShortDate(leaveDuringWindow[0].leaveDate)}` : "No overlapping task or leave";
+                    return <label key={person.id} className={`flex items-start gap-2 rounded px-1 py-1.5 text-sm ${disabled ? "opacity-50" : ""}`}>
+                      <input type="checkbox" checked={selected} disabled={disabled} onChange={(event) => setForm((current) => ({ ...current, assigneeIds: event.target.checked ? [...new Set([...current.assigneeIds, String(person.id)])].slice(0, Math.max(1, Number(current.requiredAssigneeCount) || 1)) : current.assigneeIds.filter((id) => id !== String(person.id)) }))} />
+                      <span className="min-w-0 flex-1"><span className="block">{person.name} · {person.jobTitle}</span><span className="block text-[10px] text-muted-foreground">{dateStatus} · workload {capacity?.projectedWorkloadPercent ?? capacity?.workloadPercent ?? 0}%{capacity?.remainingCapacityHours != null ? ` · ${capacity.remainingCapacityHours}h capacity left` : ""}</span></span>
+                    </label>;
+                  })}
+                  {!form.resourceRole && <p className="text-xs text-muted-foreground">Choose a role to filter matching members.</p>}
+                  {form.resourceRole && !sortedEligibleTeam.length && <p className="text-xs text-muted-foreground">No members match this role.</p>}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-task-people">Minimum people required</Label>
+                <Input id="schedule-task-people" type="number" min="1" max={Math.max(1, eligibleTeam.length)} value={form.requiredAssigneeCount} onChange={(event) => setForm((current) => { const count = Math.max(1, Number(event.target.value) || 1); return { ...current, requiredAssigneeCount: event.target.value, assigneeIds: current.assigneeIds.slice(0, count) }; })} required />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-task-duration">Duration (working days)</Label>
+                <Input id="schedule-task-duration" type="number" min="1" value={form.durationDays} onChange={set("durationDays")} required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="schedule-task-start">Start date (optional)</Label>
+                <Input id="schedule-task-start" type="date" value={form.start} onChange={set("start")} />
+                <p className="text-[11px] text-muted-foreground">Leave blank to schedule from linked tasks and the requirement’s existing schedule.</p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="schedule-task-status">Status</Label>
+              <select id="schedule-task-status" value={form.status} onChange={set("status")} className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm">
+                {TASK_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </div>
+          </section>
+          </>}
+          </div>
           {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
           <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-background py-3">
+            {pendingTask && step === "staffing" && <Button type="button" variant="outline" onClick={() => setStep("links")}>Back to links</Button>}
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit">{pendingTask ? "Create task" : "Save changes"}</Button>
+            {(step === "staffing" || !pendingTask) && <Button type="submit">{pendingTask ? "Create task" : "Save changes"}</Button>}
           </div>
         </form>
       </DialogContent>
@@ -174,7 +258,7 @@ function TaskEditorDialog({ task, pendingTask, open, onOpenChange, team, tasks, 
   );
 }
 
-export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: providedProjectId, paginationKey = "default" }) {
+export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: providedProjectId, paginationKey = "default", defaultStart }) {
   const { pushHistory, saveVersion, refreshSchedule, refreshToken, activeVersion } = useScheduleHistory();
   const { settings: workCalendar } = useWorkCalendar();
   const { role } = useRole();
@@ -194,13 +278,23 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
   const [durationDrafts, setDurationDrafts] = useState({});
   const [editingTask, setEditingTask] = useState(null);
   const [pendingNewTask, setPendingNewTask] = useState(null);
+  const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
   const pageSize = 8;
   const projectId = providedProjectId || tasks[0]?.projectId || null;
   const { data: requirements = [] } = useRequirements(projectId);
+  const { data: capacityRecords = [] } = useResourceCapacity(projectId);
   const [team, setTeam] = useState([]);
   const [teamLoading, setTeamLoading] = useState(false);
   const [teamError, setTeamError] = useState(null);
   const [projectTasks, setProjectTasks] = useState(tasks);
+  const [scheduleLeaves, setScheduleLeaves] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!projectId) { setScheduleLeaves([]); return undefined; }
+    fetchScheduleLeaves(projectId).then((rows) => { if (!cancelled) setScheduleLeaves(rows ?? []); }).catch(() => { if (!cancelled) setScheduleLeaves([]); });
+    return () => { cancelled = true; };
+  }, [projectId, refreshToken]);
 
   useEffect(() => {
     let cancelled = false;
@@ -330,6 +424,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
     const changes = {
       ...(effectiveUpdate.name !== undefined && { name: effectiveUpdate.name }),
+      ...(effectiveUpdate.role !== undefined && { role: effectiveUpdate.role }),
       ...(effectiveUpdate.requirementId !== undefined && { requirementId: effectiveUpdate.requirementId }),
       ...(effectiveUpdate.dependencies !== undefined && { dependencies: effectiveUpdate.dependencies }),
       ...(effectiveUpdate.assigneeIds !== undefined && {
@@ -375,19 +470,47 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
   };
   const saveEditedTask = async (form) => {
     try {
-      const start = normalizeWorkingStart(
-        new Date(`${form.start}T09:00:00`),
-        workCalendar
-      );
+      const requiredAssigneeCount = Math.max(1, Number(form.requiredAssigneeCount) || 1);
+      const assigneeIds = [...new Set((form.assigneeIds ?? []).map(String))];
+      if (assigneeIds.length < requiredAssigneeCount) throw new Error(`Select at least ${requiredAssigneeCount} team member(s).`);
 
       const durationMinutes =
         Math.max(1, Number(form.durationDays) || 1) *
         workCalendar.hoursPerDay *
         60;
 
-      const assigneeIds = form.assigneeId
-        ? [form.assigneeId]
-        : [];
+      const dependencyIds = [...new Set([...form.dependencies, ...parseTaskIds(form.dependencyText)])];
+      const successorIds = [...new Set([...form.successors, ...parseTaskIds(form.successorText)])];
+      const linkedDates = [
+        ...dependencyIds.map((id) => projectTasks.find((item) => item.id === id)?.end).filter(Boolean).map((value) => new Date(value)),
+      ];
+      const unknownLink = [...dependencyIds, ...successorIds].find((id) => !projectTasks.some((item) => item.id === id));
+      if (unknownLink) throw new Error(`Linked task ${unknownLink} was not found in this project.`);
+      const successorStarts = pendingNewTask ? successorIds.map((id) => projectTasks.find((item) => item.id === id)?.start).filter(Boolean).map((value) => new Date(value)) : [];
+      if (pendingNewTask && form.requirementId) {
+        const requirementEnds = projectTasks.filter((item) => item.requirementId === form.requirementId && item.end).map((item) => new Date(item.end));
+        if (requirementEnds.length) linkedDates.push(new Date(Math.max(...requirementEnds.map((date) => date.getTime()))));
+      }
+      const enteredStart = form.start ? new Date(`${form.start}T09:00:00`) : null;
+      const earliestLinkedStart = linkedDates.length ? new Date(Math.max(...linkedDates.map((date) => date.getTime()))) : null;
+      let start;
+      if (enteredStart) {
+        start = normalizeWorkingStart(enteredStart, workCalendar);
+      } else if (earliestLinkedStart) {
+        start = normalizeWorkingStart(earliestLinkedStart, workCalendar);
+      } else if (successorStarts.length) {
+        const candidate = new Date(Math.min(...successorStarts.map((date) => date.getTime())));
+        candidate.setHours(Number(workCalendar.startHour ?? 9), 0, 0, 0);
+        let remainingDays = Math.max(1, Number(form.durationDays) || 1);
+        while (remainingDays > 0) {
+          candidate.setDate(candidate.getDate() - 1);
+          if (workCalendar.workdays.includes(candidate.getDay())) remainingDays -= 1;
+        }
+        start = normalizeWorkingStart(candidate, workCalendar);
+      } else {
+        start = normalizeWorkingStart(defaultStart ? new Date(defaultStart) : new Date(), workCalendar);
+      }
+      if (successorStarts.length && start.getTime() >= Math.min(...successorStarts.map((date) => date.getTime()))) throw new Error("The task must start before its selected successor.");
 
       const progress =
         form.status === "done"
@@ -400,15 +523,16 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
 
       const updatedTask = {
         name: form.name.trim(),
+        role: form.resourceRole || "",
         requirementId: form.requirementId.trim() || null,
-        dependencies: [...new Set([...form.dependencies, ...parseTaskIds(form.dependencyText)])],
-        assigneeId: form.assigneeId || null,
+        dependencies: dependencyIds,
+        assigneeId: assigneeIds[0] ?? null,
         assigneeIds,
         status: form.status,
         progress,
         start: start.toISOString(),
         durationMinutes,
-        requiredAssigneeCount: Math.max(1, Number(form.requiredAssigneeCount) || 1),
+        requiredAssigneeCount,
         end: addWorkingMinutes(
           start,
           durationMinutes,
@@ -417,11 +541,12 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
       };
 
       if (pendingNewTask === editingTask) {
-        const successorIds = [...new Set([...form.successors, ...parseTaskIds(form.successorText)])];
+        const newTaskId = nextScheduleTaskId(projectTasks, form.requirementId);
         const unknownSuccessor = successorIds.find((id) => !projectTasks.some((item) => item.id === id));
         if (unknownSuccessor) throw new Error(`Successor task ${unknownSuccessor} was not found in this project.`);
         await createScheduleTask(projectId, {
           ...editingTask,
+          id: newTaskId,
           ...updatedTask,
           durationMinutes,
           baselineStart: start.toISOString(),
@@ -433,7 +558,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         });
         for (const successorId of successorIds) {
           const successor = projectTasks.find((item) => item.id === successorId);
-          const dependencies = [...new Set([...(successor.dependencies ?? []), editingTask.id])];
+          const dependencies = [...new Set([...(successor.dependencies ?? []), newTaskId])];
           await updateScheduleTask(projectId, successor.id, { dependencies });
           successor.dependencies = dependencies;
         }
@@ -456,12 +581,12 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
     }
   };
   const createTask = () => {
-    const start = normalizeWorkingStart(new Date(), workCalendar);
+    const start = normalizeWorkingStart(defaultStart ? new Date(defaultStart) : new Date(), workCalendar);
     const durationMinutes = workCalendar.hoursPerDay * 60;
     const end = addWorkingMinutes(start, durationMinutes, workCalendar);
 
     const task = {
-      id: `task-schedule-${Date.now()}`,
+      id: `pending-${Date.now()}`,
       name: "New schedule task",
       assigneeId: null,
       assigneeIds: [],
@@ -508,6 +633,11 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
     } catch (error) {
       console.error("Could not delete task:", error);
     }
+  };
+  const confirmRemoveTask = async () => {
+    if (!pendingDeleteTask) return;
+    await removeTask(pendingDeleteTask);
+    setPendingDeleteTask(null);
   };
   const manuallySetStatus = async (task, nextStatus) => {
     if (
@@ -801,7 +931,7 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
                   </td>
                   <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1.5"><i className={cn("h-2 w-2 shrink-0 rounded-full", STATUS_DOT[task.status] ?? "bg-muted-foreground")} /><select aria-label={`Update status for ${task.name}`} value={task.status} disabled={!canEdit} onClick={(event) => event.stopPropagation()} onChange={(event) => manuallySetStatus(task, event.target.value)} className="h-8 min-w-28 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-60">{TASK_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div></td>
                   <td className="px-4 py-3.5 align-top"><div className="flex items-center justify-between gap-2"><span className={cn("text-xs font-semibold tabular-nums", late ? "text-red-600 dark:text-red-400" : "text-foreground")}>{progress}%</span>{progress === 100 ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <span className="text-[10px] text-muted-foreground">complete</span>}</div><div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full transition-[width]", progressColor)} style={{ width: `${progress}%` }} /></div></td>
-                  <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${task.name}`} onClick={(event) => { event.stopPropagation(); setEditingTask(task); }} disabled={!canEdit}><Pencil className="h-3.5 w-3.5" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Remove ${task.name}`} onClick={(event) => { event.stopPropagation(); removeTask(task); }} disabled={!canEdit}><Trash2 className="h-3.5 w-3.5" /></Button></div></td>
+                  <td className="px-4 py-3.5 align-top"><div className="flex items-center gap-1"><Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${task.name}`} onClick={(event) => { event.stopPropagation(); setEditingTask(task); }} disabled={!canEdit}><Pencil className="h-3.5 w-3.5" /></Button><Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Remove ${task.name}`} onClick={(event) => { event.stopPropagation(); setPendingDeleteTask(task); }} disabled={!canEdit}><Trash2 className="h-3.5 w-3.5" /></Button></div></td>
                 </tr>
               );
             })}
@@ -810,7 +940,20 @@ export function TaskAssignmentList({ tasks = [], onSelectTask, isPM, projectId: 
         </table>
       </div>
 
-      <TaskEditorDialog key={editingTask?.id} task={editingTask} pendingTask={pendingNewTask === editingTask} tasks={tasks} projectTasks={projectTasks} requirements={requirements} open={Boolean(editingTask)} onOpenChange={closeEditor} team={team} workCalendar={workCalendar} onSave={saveEditedTask} />
+      <TaskEditorDialog key={editingTask?.id} task={editingTask} pendingTask={pendingNewTask === editingTask} tasks={tasks} projectTasks={projectTasks} requirements={requirements} capacityRecords={capacityRecords} scheduleLeaves={scheduleLeaves} defaultStart={defaultStart} open={Boolean(editingTask)} onOpenChange={closeEditor} team={team} workCalendar={workCalendar} onSave={saveEditedTask} />
+
+      <Dialog open={Boolean(pendingDeleteTask)} onOpenChange={(open) => !open && setPendingDeleteTask(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Remove task?</DialogTitle>
+            <DialogDescription>Remove “{pendingDeleteTask?.name}” from this project schedule? This action can be undone with schedule history.</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPendingDeleteTask(null)}>Cancel</Button>
+            <Button type="button" variant="destructive" onClick={confirmRemoveTask}>Remove task</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/15 px-4 py-3 text-xs text-muted-foreground sm:px-5">
         <p>Showing <span className="font-medium text-foreground">{filteredTasks.length ? currentPage * pageSize + 1 : 0}–{Math.min((currentPage + 1) * pageSize, filteredTasks.length)}</span> of <span className="font-medium text-foreground">{filteredTasks.length}</span> tasks</p>
